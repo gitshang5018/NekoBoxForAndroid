@@ -11,6 +11,15 @@ if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkman
   fi
 fi
 
+#### Build libcore if the cache handoff missed it
+# release.yml 用 actions/cache 在 job 间传 libcore.aar，但 cache key 里的
+# golang_status 由 find|xargs cat 生成、顺序不稳定，两个 job 算出的 key
+# 可能不同导致 APK job 拿不到 aar。缺失时在这里现编，不静默跳过。
+if [ ! -f app/libs/libcore.aar ]; then
+  echo "app/libs/libcore.aar missing (cache handoff miss); building libcore..."
+  ./run lib core
+fi
+
 #### Download assets
 bash buildScript/lib/assets.sh
 
