@@ -1,0 +1,120 @@
+{
+  "dns": {
+    "final": "dns-direct",
+    "rules": [
+      {
+        "domain": [
+          "hy1.example.com"
+        ],
+        "inbound": [
+          "plugin-dns-in"
+        ],
+        "server": "dns-node-1"
+      },
+      {
+        "inbound": [
+          "plugin-dns-in"
+        ],
+        "server": "dns-direct"
+      },
+      {
+        "domain": [
+          "hy1.example.com"
+        ],
+        "fallback": true,
+        "server": "dns-group-0",
+        "strategy": "prefer_ipv4"
+      },
+      {
+        "domain": [
+          "hy1.example.com"
+        ],
+        "fallback": true,
+        "server": "dns-group-1",
+        "strategy": "prefer_ipv4"
+      }
+    ],
+    "servers": [
+      {
+        "detour": "direct",
+        "tag": "dns-local",
+        "type": "local"
+      },
+      {
+        "domain_resolver": "dns-local",
+        "path": "/dns-query",
+        "server": "192.0.2.53",
+        "tag": "dns-direct",
+        "type": "https"
+      },
+      {
+        "domain_resolver": "dns-local",
+        "path": "/dns-query",
+        "server": "dns.example.org",
+        "tag": "dns-group-0",
+        "type": "https"
+      },
+      {
+        "domain_resolver": "dns-local",
+        "server": "192.0.2.1",
+        "tag": "dns-group-1",
+        "type": "udp"
+      },
+      {
+        "servers": [
+          "dns-group-0",
+          "dns-group-1",
+          "dns-direct"
+        ],
+        "tag": "dns-node-1",
+        "type": "neko-sequential"
+      }
+    ],
+    "strategy": "prefer_ipv4"
+  },
+  "endpoints": [],
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 41399,
+      "network": "udp",
+      "tag": "plugin-dns-in",
+      "type": "direct"
+    }
+  ],
+  "log": {
+    "level": "panic"
+  },
+  "outbounds": [
+    {
+      "server": "127.0.0.1",
+      "server_port": 45565,
+      "tag": "proxy",
+      "type": "socks"
+    },
+    {
+      "tag": "direct",
+      "type": "direct"
+    },
+    {
+      "tag": "bypass",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "dns-direct"
+    },
+    "final": "proxy",
+    "rule_set": [],
+    "rules": [
+      {
+        "action": "hijack-dns",
+        "inbound": [
+          "plugin-dns-in"
+        ]
+      }
+    ]
+  }
+}

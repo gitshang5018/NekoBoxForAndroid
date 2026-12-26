@@ -1,65 +1,69 @@
+import com.android.build.api.artifact.ArtifactTransformationRequest
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.dsl.ApplicationExtension
-import com.android.build.gradle.AbstractAppExtension
-import com.android.build.gradle.internal.api.BaseVariantOutputImpl
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
-import org.gradle.api.plugins.ExtensionAware
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.getByName
-import org.jetbrains.kotlin.gradle.dsl.KotlinJvmOptions
+import org.gradle.kotlin.dsl.register
+import java.io.File
 import java.util.Base64
 import java.util.Properties
-import kotlin.system.exitProcess
 
 private val Project.android get() = extensions.getByName<ApplicationExtension>("android")
 
-private lateinit var metadata: Properties
-private lateinit var localProperties: Properties
-
-fun Project.requireMetadata(): Properties {
-    if (!::metadata.isInitialized) {
-        metadata = Properties().apply {
-            load(rootProject.file("nb4a.properties").inputStream())
-        }
-    }
-    return metadata
+// 每次调用都重新读取；buildSrc 类会跨构建留在 Gradle daemon 中，不能把元数据缓存在文件级状态。
+// 否则修改 gradle/nb4a.properties 后，APK 可能继续使用旧版本号。
+fun Project.requireMetadata(): Properties = Properties().apply {
+    rootProject.file("gradle/nb4a.properties").inputStream().use { load(it) }
 }
 
-fun Project.requireLocalProperties(): Properties {
-    if (!::localProperties.isInitialized) {
-        localProperties = Properties()
-
-        val base64 = System.getenv("LOCAL_PROPERTIES")
-        if (!base64.isNullOrBlank()) {
-
-            localProperties.load(Base64.getDecoder().decode(base64).inputStream())
-        } else if (project.rootProject.file("local.properties").exists()) {
-            localProperties.load(rootProject.file("local.properties").inputStream())
-        }
-    }
-    return localProperties
+// gradle/nb4a.properties 里的必填项，缺失时报错；同样每次调用都重新读取
+fun Project.metadata(key: String): String = requireNotNull(requireMetadata().getProperty(key)) {
+    "$key is missing in gradle/nb4a.properties"
 }
 
-fun Project.setupCommon() {
+fun Project.requireLocalProperties(): Properties = Properties().apply {
+    val base64 = System.getenv("LOCAL_PROPERTIES")
+    if (!base64.isNullOrBlank()) {
+        Base64.getDecoder().decode(base64).inputStream().use { load(it) }
+    } else {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+}
+
+fun Project.setupApp() {
+    val pkgName = metadata("PACKAGE_NAME")
+    val verName = metadata("VERSION_NAME")
+    val verCode = metadata("VERSION_CODE").toInt() * 5
     android.apply {
-        buildToolsVersion = "35.0.1"
-        compileSdk = 35
+        buildToolsVersion = "36.0.0"
+        compileSdk = 37
         defaultConfig {
-            minSdk = 21
-            targetSdk = 35
+            applicationId = pkgName
+            versionCode = verCode
+            versionName = verName
+            minSdk = 24
+            targetSdk = 36
         }
-        buildTypes {
-            getByName("release") {
-                isMinifyEnabled = true
-            }
-        }
+        // AGP 9 内置 Kotlin 的 jvmTarget 取自 targetCompatibility；core 1.19 的内联函数是
+        // JVM 11 字节码，所以不能停在 1.8（AGP 9 默认也是 11；D8 为 minSdk 24 脱糖）
         compileOptions {
-            sourceCompatibility = JavaVersion.VERSION_1_8
-            targetCompatibility = JavaVersion.VERSION_1_8
-        }
-        (android as ExtensionAware).extensions.getByName<KotlinJvmOptions>("kotlinOptions").apply {
-            jvmTarget = JavaVersion.VERSION_1_8.toString()
+            sourceCompatibility = JavaVersion.VERSION_11
+            targetCompatibility = JavaVersion.VERSION_11
         }
         lint {
+            lintConfig = rootProject.file("gradle/lint.xml")
             showAll = true
             checkAllWarnings = true
             checkReleaseBuilds = true
@@ -76,48 +80,51 @@ fun Project.setupCommon() {
                     "/META-INF/native-image/**",
                     "/META-INF/INDEX.LIST",
                     "DebugProbesKt.bin",
-                    "com/**",
-                    "org/**",
                     "**/*.java",
                     "**/*.proto",
                     "okhttp3/**"
                 )
             )
         }
-        (this as? AbstractAppExtension)?.apply {
-            buildTypes {
-                getByName("release") {
-                    isShrinkResources = true
-                    if (System.getenv("nkmr_minify") == "0") {
-                        isShrinkResources = false
-                        isMinifyEnabled = false
-                    }
+        buildTypes {
+            getByName("release") {
+                isMinifyEnabled = true
+                isShrinkResources = true
+                if (System.getenv("nkmr_minify") == "0") {
+                    isShrinkResources = false
+                    isMinifyEnabled = false
                 }
-                getByName("debug") {
-                    applicationIdSuffix = "debug"
-                    debuggable(true)
-                    jniDebuggable(true)
-                }
+                proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    file("proguard-rules.pro")
+                )
             }
-            applicationVariants.forEach { variant ->
-                variant.outputs.forEach {
-                    it as BaseVariantOutputImpl
-                    it.outputFileName = it.outputFileName.replace(
-                        "app", "${project.name}-" + variant.versionName
-                    ).replace("-release", "").replace("-oss", "")
-                }
+            getByName("debug") {
+                applicationIdSuffix = "debug"
+                isDebuggable = true
+                isJniDebuggable = true
             }
         }
     }
-}
-
-fun Project.setupAppCommon() {
-    setupCommon()
 
     val lp = requireLocalProperties()
     val keystorePwd = lp.getProperty("KEYSTORE_PASS") ?: System.getenv("KEYSTORE_PASS")
     val alias = lp.getProperty("ALIAS_NAME") ?: System.getenv("ALIAS_NAME")
     val pwd = lp.getProperty("ALIAS_PASS") ?: System.getenv("ALIAS_PASS")
+
+    // 签名凭据只提供了一部分时，在配置阶段就报错，不等到签名那一步；
+    // 一个都没提供则有意保持不签名，本地构建不需要签名。
+    val missingSigning = listOfNotNull(
+        "KEYSTORE_PASS".takeIf { keystorePwd == null },
+        "ALIAS_NAME".takeIf { alias == null },
+        "ALIAS_PASS".takeIf { pwd == null },
+    )
+    if (missingSigning.isNotEmpty() && missingSigning.size < 3) {
+        throw GradleException(
+            "incomplete release signing config: missing ${missingSigning.joinToString(", ")}" +
+                " (set all of KEYSTORE_PASS, ALIAS_NAME, ALIAS_PASS, or none for an unsigned build)"
+        )
+    }
 
     android.apply {
         if (keystorePwd != null) {
@@ -137,84 +144,81 @@ fun Project.setupAppCommon() {
                 getByName("debug").signingConfig = key
             }
         }
-    }
-}
-
-fun Project.setupApp() {
-    val pkgName = requireMetadata().getProperty("PACKAGE_NAME")
-    val verName = requireMetadata().getProperty("VERSION_NAME")
-    val verCode = (requireMetadata().getProperty("VERSION_CODE").toInt()) * 5
-    android.apply {
-        defaultConfig {
-            applicationId = pkgName
-            versionCode = verCode
-            versionName = verName
-            buildConfigField("String", "PRE_VERSION_NAME", "\"\"")
-        }
-    }
-    setupAppCommon()
-
-    android.apply {
-        this as AbstractAppExtension
-
-        buildTypes {
-            getByName("release") {
-                proguardFiles(
-                    getDefaultProguardFile("proguard-android-optimize.txt"),
-                    file("proguard-rules.pro")
-                )
-            }
-        }
 
         splits.abi {
             reset()
             isEnable = true
-            isUniversalApk = false
-            include("armeabi-v7a")
+            isUniversalApk = true
             include("arm64-v8a")
-            include("x86")
             include("x86_64")
         }
 
         flavorDimensions += "vendor"
         productFlavors {
             create("oss")
-            create("fdroid")
-            create("play")
-            create("preview") {
-                buildConfigField(
-                    "String",
-                    "PRE_VERSION_NAME",
-                    "\"${requireMetadata().getProperty("PRE_VERSION_NAME")}\""
-                )
-            }
-        }
-
-        applicationVariants.all {
-            outputs.all {
-                this as BaseVariantOutputImpl
-                val isPreview = outputFileName.contains("-preview")
-                outputFileName = if (isPreview) {
-                    outputFileName.replace(
-                        project.name,
-                        "NekoBox-" + requireMetadata().getProperty("PRE_VERSION_NAME")
-                    ).replace("-preview", "")
-                } else {
-                    outputFileName.replace(project.name, "NekoBox-$versionName")
-                        .replace("-release", "")
-                        .replace("-oss", "")
-                }
-            }
-        }
-
-        for (abi in listOf("Arm64", "Arm", "X64", "X86")) {
-            tasks.create("assemble" + abi + "FdroidRelease") {
-                dependsOn("assembleFdroidRelease")
-            }
         }
 
         sourceSets.getByName("main").apply {
-            jniLibs.srcDir("executableSo")
+            jniLibs.directories += "executableSo"
+        }
+    }
+
+    // The geo assets are downloaded by buildScript/lib/assets.sh, not checked in. Without
+    // them the APK builds fine and libcore only logs "Extract geoip.db failed" at runtime,
+    // so an APK from a tree where the download never ran (or a replacement was killed
+    // halfway) must fail here instead.
+    tasks.named("preBuild").configure {
+        doFirst {
+            val missing = listOf(
+                "geoip.db", "geoip.version.txt", "geosite.db", "geosite.version.txt"
+            ).filterNot { file("src/main/assets/sing-box/$it").isFile }
+            check(missing.isEmpty()) {
+                "missing sing-box assets ${missing.joinToString()}: run ./run lib assets first"
+            }
+        }
+    }
+
+    // AGP 9 removed applicationVariants/outputFileName; the APKs are renamed by a
+    // SingleArtifact.APK transform instead, so build/outputs/apk keeps the same names.
+    extensions.getByName<ApplicationAndroidComponentsExtension>("androidComponents").onVariants { variant ->
+        val rename = tasks.register<RenameApksTask>("rename${variant.name.replaceFirstChar { it.uppercase() }}Apks") {
+            projectName.set(project.name)
+            newBaseName.set("NekoBox-$verName")
+        }
+        val request = variant.artifacts.use(rename)
+            .wiredWithDirectories(RenameApksTask::inputDir, RenameApksTask::outputDir)
+            .toTransformMany(SingleArtifact.APK)
+        rename.configure { transformationRequest.set(request) }
+    }
+}
+
+abstract class RenameApksTask : DefaultTask() {
+    @get:InputFiles
+    abstract val inputDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Internal
+    abstract val transformationRequest: Property<ArtifactTransformationRequest<RenameApksTask>>
+
+    @get:Input
+    abstract val projectName: Property<String>
+
+    @get:Input
+    abstract val newBaseName: Property<String>
+
+    @TaskAction
+    fun run() {
+        // app-oss-arm64-v8a-release.apk -> NekoBox-<ver>-arm64-v8a.apk
+        transformationRequest.get().submit(this) { artifact ->
+            val input = File(artifact.outputFile)
+            val name = input.name.replace(projectName.get(), newBaseName.get())
+                .replace("-release", "")
+                .replace("-oss", "")
+            val output = File(outputDir.get().asFile, name)
+            input.copyTo(output, overwrite = true)
+            output
         }
     }
 }

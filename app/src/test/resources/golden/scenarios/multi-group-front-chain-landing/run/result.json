@@ -1,0 +1,95 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {},
+    "trafficMap": {
+      "proxy": [
+        11,
+        1,
+        13,
+        10
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-multi-fcl-landing",
+      "outbound[1]": "golden-multi-fcl-main",
+      "outbound[2]": "golden-multi-fcl-front-mihomo",
+      "outbound[3]": "golden-multi-fcl-front-xray"
+    },
+    "boxTagNames": {
+      "c-0-1": "golden-multi-fcl-main",
+      "c-0-13": "golden-multi-fcl-front-mihomo",
+      "g-10": "golden-multi-fcl-front-xray",
+      "proxy": "golden-multi-fcl-landing"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 11,
+          "port": 34459,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 42267,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "ue46d303538c705b8",
+            "password": "p7ce0c498fe088ee5921105cf32fbfd52"
+          }
+        },
+        {
+          "index": 1,
+          "chainIndex": 0,
+          "profileId": 1,
+          "port": 37075,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 33401,
+          "inboundTag": "in-1",
+          "outboundTag": "out-1",
+          "localAuth": {
+            "username": "ue46d303538c705b8",
+            "password": "p7ce0c498fe088ee5921105cf32fbfd52"
+          }
+        },
+        {
+          "index": 2,
+          "chainIndex": 0,
+          "profileId": 10,
+          "port": 38663,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 46303,
+          "inboundTag": "in-2",
+          "outboundTag": "out-2",
+          "localAuth": {
+            "username": "ue46d303538c705b8",
+            "password": "p7ce0c498fe088ee5921105cf32fbfd52"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      34459,
+      37075,
+      38663,
+      42267,
+      33401,
+      46303
+    ],
+    "paths": [],
+    "secrets": [
+      "ue46d303538c705b8",
+      "p7ce0c498fe088ee5921105cf32fbfd52"
+    ]
+  }
+}

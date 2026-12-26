@@ -1,0 +1,54 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {},
+    "trafficMap": {
+      "proxy": [
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-xray-ca"
+    },
+    "boxTagNames": {
+      "proxy": "golden-xray-ca"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 1,
+          "port": 37407,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 45175,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "uf645e5869ed0da2e",
+            "password": "pb16ab2100a0106054ff7d45f207a2332"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      37407,
+      45175
+    ],
+    "paths": [],
+    "secrets": [
+      "uf645e5869ed0da2e",
+      "pb16ab2100a0106054ff7d45f207a2332"
+    ]
+  }
+}

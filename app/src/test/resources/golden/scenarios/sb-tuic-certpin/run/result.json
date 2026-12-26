@@ -1,0 +1,18 @@
+{
+  "status": "error",
+  "error": {
+    "class": "io.nekohasekai.sagernet.fmt.ProfileBuildException",
+    "message": "golden-tuic-pin: this profile cannot run as configured: [certificateFingerprint] The core for this protocol cannot pin certificates",
+    "causes": [
+      {
+        "class": "java.lang.IllegalStateException",
+        "message": "this profile cannot run as configured: [certificateFingerprint] The core for this protocol cannot pin certificates"
+      }
+    ]
+  },
+  "dynamic": {
+    "ports": [],
+    "paths": [],
+    "secrets": []
+  }
+}

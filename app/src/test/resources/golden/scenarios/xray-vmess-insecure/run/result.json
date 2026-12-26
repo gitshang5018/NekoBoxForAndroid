@@ -1,0 +1,18 @@
+{
+  "status": "error",
+  "error": {
+    "class": "io.nekohasekai.sagernet.fmt.ProfileBuildException",
+    "message": "golden-xray-vmess-insecure: the manually chosen core Xray cannot run this profile: [allowInsecure, globalAllowInsecure] Xray removed allowInsecure; pin the certificate fingerprint instead",
+    "causes": [
+      {
+        "class": "java.lang.IllegalStateException",
+        "message": "the manually chosen core Xray cannot run this profile: [allowInsecure, globalAllowInsecure] Xray removed allowInsecure; pin the certificate fingerprint instead"
+      }
+    ]
+  },
+  "dynamic": {
+    "ports": [],
+    "paths": [],
+    "secrets": []
+  }
+}

@@ -43,8 +43,18 @@ class KeyValuePair() : Parcelable {
         @Insert(onConflict = OnConflictStrategy.REPLACE)
         fun put(value: KeyValuePair): Long
 
+        @Insert(onConflict = OnConflictStrategy.REPLACE)
+        fun putAll(values: List<KeyValuePair>)
+
         @Query("DELETE FROM `KeyValuePair` WHERE `key` = :key")
         fun delete(key: String): Int
+
+        // 只在该键仍是读到的类型和字节时改写，返回改写的行数。一条 UPDATE 在 SQLite 里是原子的，跨进程同样成立
+        @Query(
+            "UPDATE `KeyValuePair` SET `valueType` = :newType, `value` = :newValue " +
+                "WHERE `key` = :key AND `valueType` = :expectedType AND `value` = :expectedValue"
+        )
+        fun replaceIf(key: String, expectedType: Int, expectedValue: ByteArray, newType: Int, newValue: ByteArray): Int
 
         @Query("DELETE FROM `KeyValuePair`")
         fun reset(): Int
@@ -78,6 +88,7 @@ class KeyValuePair() : Parcelable {
         get() = if (valueType == TYPE_STRING) String(value) else null
     val stringSet: Set<String>?
         get() = if (valueType == TYPE_STRING_SET) {
+            validate()
             val buffer = ByteBuffer.wrap(value)
             val result = HashSet<String>()
             while (buffer.hasRemaining()) {
@@ -87,6 +98,34 @@ class KeyValuePair() : Parcelable {
             }
             result
         } else null
+
+    // A Parcel only validates its byte array envelope, not the typed payload.
+    // Reject corrupt backup settings before they reach the persistent database.
+    @Suppress("DEPRECATION")
+    fun validate() {
+        val expectedSize = when (valueType) {
+            TYPE_UNINITIALIZED -> 0
+            TYPE_BOOLEAN -> 1
+            TYPE_FLOAT, TYPE_INT -> 4
+            TYPE_LONG -> 8
+            TYPE_STRING, TYPE_STRING_SET -> null
+            else -> throw IllegalArgumentException("Unknown setting value type")
+        }
+        require(expectedSize == null || value.size == expectedSize) {
+            "Invalid setting value size"
+        }
+        if (valueType == TYPE_STRING_SET) {
+            val buffer = ByteBuffer.wrap(value)
+            while (buffer.hasRemaining()) {
+                require(buffer.remaining() >= 4) { "Truncated setting string length" }
+                val length = buffer.int
+                require(length >= 0 && length <= buffer.remaining()) {
+                    "Invalid setting string length"
+                }
+                buffer.position(buffer.position() + length)
+            }
+        }
+    }
 
     @Ignore
     constructor(key: String) : this() {
@@ -131,9 +170,11 @@ class KeyValuePair() : Parcelable {
         val stream = ByteArrayOutputStream()
         val intBuffer = ByteBuffer.allocate(4)
         for (v in value) {
+            // length prefix counts bytes, matching the reader
+            val bytes = v.toByteArray()
             intBuffer.rewind()
-            stream.write(intBuffer.putInt(v.length).array())
-            stream.write(v.toByteArray())
+            stream.write(intBuffer.putInt(bytes.size).array())
+            stream.write(bytes)
         }
         this.value = stream.toByteArray()
         return this
@@ -144,7 +185,7 @@ class KeyValuePair() : Parcelable {
         return when (valueType) {
             TYPE_BOOLEAN -> boolean
             TYPE_FLOAT -> float
-            TYPE_LONG -> long
+            @Suppress("DEPRECATION") TYPE_INT, TYPE_LONG -> long
             TYPE_STRING -> string
             TYPE_STRING_SET -> stringSet
             else -> null

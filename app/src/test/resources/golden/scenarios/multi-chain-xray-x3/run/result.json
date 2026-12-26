@@ -1,0 +1,93 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {},
+    "trafficMap": {
+      "proxy": [
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-multi-cx-xray-3",
+      "outbound[1]": "golden-multi-cx-xray-2",
+      "outbound[2]": "golden-multi-cx-xray-1"
+    },
+    "boxTagNames": {
+      "c-0-3": "golden-multi-cx-xray-2",
+      "g-2": "golden-multi-cx-xray-1",
+      "proxy": "golden-multi-cx-xray-3"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 4,
+          "port": 38035,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 35225,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "uda7b13e91716a0fa",
+            "password": "p6ffa17cb6ea56eca297d554968ea8dc6"
+          }
+        },
+        {
+          "index": 1,
+          "chainIndex": 0,
+          "profileId": 3,
+          "port": 40389,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 36273,
+          "inboundTag": "in-1",
+          "outboundTag": "out-1",
+          "localAuth": {
+            "username": "uda7b13e91716a0fa",
+            "password": "p6ffa17cb6ea56eca297d554968ea8dc6"
+          }
+        },
+        {
+          "index": 2,
+          "chainIndex": 0,
+          "profileId": 2,
+          "port": 39197,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 40691,
+          "inboundTag": "in-2",
+          "outboundTag": "out-2",
+          "localAuth": {
+            "username": "uda7b13e91716a0fa",
+            "password": "p6ffa17cb6ea56eca297d554968ea8dc6"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      38035,
+      40389,
+      39197,
+      35225,
+      36273,
+      40691
+    ],
+    "paths": [],
+    "secrets": [
+      "uda7b13e91716a0fa",
+      "p6ffa17cb6ea56eca297d554968ea8dc6"
+    ]
+  }
+}

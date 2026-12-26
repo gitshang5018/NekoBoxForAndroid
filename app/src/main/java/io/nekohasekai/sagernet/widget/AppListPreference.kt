@@ -3,10 +3,12 @@ package io.nekohasekai.sagernet.widget
 import android.content.Context
 import android.util.AttributeSet
 import androidx.preference.Preference
+import kotlinx.coroutines.launch
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.onIoDispatcher
 import io.nekohasekai.sagernet.utils.PackageCache
+import io.nekohasekai.sagernet.database.EditorCache
 
 class AppListPreference : Preference {
 
@@ -20,12 +22,34 @@ class AppListPreference : Preference {
         context: Context, attrs: AttributeSet?, defStyleAttr: Int, defStyleRes: Int
     ) : super(context, attrs, defStyleAttr, defStyleRes)
 
+    // 包缓存异步填充；缓存未就绪时 getSummary 先返占位，等就绪后刷新。
+    // 主线程跑 awaitLoadSync 会 runBlocking 等全量包扫描，冷启动窗口内可致 ANR
+    @Volatile
+    private var waitingForCache = false
+
     override fun getSummary(): CharSequence {
-        val packages = DataStore.routePackages.split("\n").filter { it.isNotBlank() }.map {
-            PackageCache.installedPackages[it]?.applicationInfo?.loadLabel(app.packageManager)
-                ?: PackageCache.installedPluginPackages[it]?.applicationInfo?.loadLabel(app.packageManager)
-                ?: it
+        if (!PackageCache.isLoaded) {
+            val scope = pageScopeOrNull()
+            if (!waitingForCache && scope != null) {
+                waitingForCache = true
+                scope.launch {
+                    try {
+                        // 加载失败（如包读取权限被拒）时不再刷新，下次绑定自然重试，
+                        // 避免「刷新-重试」自激循环
+                        val loaded = onIoDispatcher { PackageCache.tryAwaitLoad() }
+                        if (loaded) notifyChanged()
+                    } finally {
+                        // 失败或页面销毁（取消）也要复位标志，否则之后永远不再等待
+                        waitingForCache = false
+                    }
+                }
+            }
+            return ""
         }
+        // loadLabel() memoizes; loading each label from the PackageManager again
+        // would repeat that work on every rebind of this preference
+        val packages = EditorCache.routePackages.split("\n").filter { it.isNotBlank() }
+            .map { PackageCache.loadLabel(it) }
         if (packages.isEmpty()) {
             return context.getString(androidx.preference.R.string.not_set)
         }

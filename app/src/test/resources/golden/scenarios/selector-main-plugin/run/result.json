@@ -1,0 +1,56 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": 1,
+    "profileTagMap": {
+      "1": "golden-selmp-trojan-go",
+      "2": "golden-selmp-vmess"
+    },
+    "trafficMap": {
+      "golden-selmp-trojan-go": [
+        1
+      ],
+      "golden-selmp-vmess": [
+        2
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[1]": "golden-selmp-trojan-go",
+      "outbound[2]": "golden-selmp-vmess"
+    },
+    "boxTagNames": {
+      "golden-selmp-trojan-go": "golden-selmp-trojan-go",
+      "golden-selmp-vmess": "golden-selmp-vmess"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.trojan-go-plugin.json",
+      "pluginId": "trojan-go-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 1,
+          "port": 44171,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 44591,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      44171,
+      44591
+    ],
+    "paths": [],
+    "secrets": []
+  }
+}

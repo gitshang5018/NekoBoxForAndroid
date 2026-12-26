@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -50,7 +51,6 @@
     <application
         android:name="io.nekohasekai.sagernet.SagerNet"
         android:allowBackup="true"
-        android:autoRevokePermissions="allowed"
         android:banner="@mipmap/ic_launcher"
         android:dataExtractionRules="@xml/backup_rules"
         android:fullBackupContent="@xml/backup_descriptor"
@@ -74,7 +74,6 @@
 
         <activity
             android:name="io.nekohasekai.sagernet.ui.MainActivity"
-            android:configChanges="uiMode"
             android:exported="true"
             android:launchMode="singleTask">
             <intent-filter>
@@ -123,17 +122,21 @@
 
                 <data android:scheme="sn" />
                 <data android:scheme="ss" />
-                <data android:scheme="ssr" />
                 <data android:scheme="socks" />
                 <data android:scheme="socks4" />
-                <data android:scheme="socksa" />
-                <data android:scheme="sock5" />
+                <data android:scheme="socks4a" />
+                <data android:scheme="socks5" />
                 <data android:scheme="vmess" />
+                <data android:scheme="vless" />
                 <data android:scheme="trojan" />
                 <data android:scheme="trojan-go" />
                 <data android:scheme="naive+https" />
                 <data android:scheme="naive+quic" />
                 <data android:scheme="hysteria" />
+                <data android:scheme="hysteria2" />
+                <data android:scheme="hy2" />
+                <data android:scheme="tuic" />
+                <data android:scheme="anytls" />
 
             </intent-filter>
 
@@ -147,84 +150,69 @@
             android:taskAffinity="" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.ConfigEditActivity"
-            android:configChanges="uiMode" />
+            android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.SocksSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.SocksSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.HttpSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.HttpSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.ShadowsocksSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.ShadowsocksSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.VMessSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.VMessSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.TrojanSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.TrojanSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.TrojanGoSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.TrojanGoSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.MieruSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.MieruSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.NaiveSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.NaiveSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.HysteriaSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.HysteriaSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.SSHSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.SSHSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.WireGuardSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.WireGuardSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.TuicSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.TuicSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity" />
         <activity
-            android:name="moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSSettingsActivity" />
         <activity
-            android:name="moe.matsuri.nb4a.proxy.anytls.AnyTLSSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="moe.matsuri.nb4a.proxy.anytls.AnyTLSSettingsActivity" />
         <activity
-            android:name="moe.matsuri.nb4a.proxy.config.ConfigSettingActivity"
-            android:configChanges="uiMode" />
+            android:name="moe.matsuri.nb4a.proxy.config.ConfigSettingActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.GroupSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.GroupSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.RouteSettingsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.RouteSettingsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.AssetsActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.AssetsActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.AppListActivity"
-            android:configChanges="uiMode" />
+            android:name="io.nekohasekai.sagernet.ui.AppListActivity" />
         <activity
             android:name=".QuickToggleShortcut"
             android:excludeFromRecents="true"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/quick_toggle"
             android:launchMode="singleTask"
             android:process=":bg"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias
+            android:name=".QuickToggleShortcutCreator"
+            android:exported="true"
+            android:label="@string/quick_toggle"
+            android:targetActivity=".QuickToggleShortcut">
             <intent-filter>
                 <action android:name="android.intent.action.CREATE_SHORTCUT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
         <activity
             android:name="io.nekohasekai.sagernet.ui.QuickEnableShortcut"
             android:excludeFromRecents="true"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/quick_enable"
             android:launchMode="singleTask"
             android:process=":bg"
@@ -233,7 +221,7 @@
         <activity
             android:name="io.nekohasekai.sagernet.ui.QuickDisableShortcut"
             android:excludeFromRecents="true"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/quick_disable"
             android:launchMode="singleTask"
             android:process=":bg"
@@ -241,68 +229,87 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.AppManagerActivity"
-            android:configChanges="uiMode"
             android:excludeFromRecents="true"
             android:label="@string/proxied_apps"
             android:launchMode="singleTask"
             android:parentActivityName=".ui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.ScannerActivity"
-            android:configChanges="uiMode"
             android:excludeFromRecents="true"
             android:label="@string/add_profile_methods_scan_qr_code"
             android:launchMode="singleTask"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.ProfileSelectActivity"
-            android:configChanges="uiMode"
             android:label="@string/select_profile"
             android:launchMode="singleTask"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.StunActivity"
-            android:configChanges="uiMode"
             android:launchMode="singleTask"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
 
         <activity
             android:name="io.nekohasekai.sagernet.ui.SwitchActivity"
-            android:configChanges="uiMode"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
             android:theme="@style/Theme.SagerNet.Dialog" />
 
+        <!--
+            Proxy mode holds no VPN app-op, so systemExempted is refused on Android 14+
+            (ForegroundServiceTypePolicy requires OP_ACTIVATE_VPN or an exact-alarm
+            permission for it) and startForeground throws.
+        -->
         <service
             android:name="io.nekohasekai.sagernet.bg.ProxyService"
             android:exported="false"
-            android:foregroundServiceType="systemExempted"
+            android:foregroundServiceType="specialUse"
             android:process=":bg"
-            tools:ignore="ForegroundServicePermission" />
+            tools:ignore="ForegroundServicePermission">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the user-configured local proxy for as long as the user keeps it on" />
+        </service>
 
+        <!--
+            systemExempted covers the running VPN (the VPN app-op grants it). specialUse
+            is declared too: when the VPN authorization has been revoked the service is
+            still started, and must call startForeground with a type it can hold.
+        -->
         <service
             android:name="io.nekohasekai.sagernet.bg.VpnService"
             android:exported="false"
-            android:foregroundServiceType="systemExempted"
+            android:foregroundServiceType="systemExempted|specialUse"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:process=":bg"
             tools:ignore="ForegroundServicePermission">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Tells the user the VPN authorization was revoked and has to be granted again" />
 
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
 
+        <!--
+            WorkManager's own components all live in the main process, so a plain worker
+            runs there and reads a DataStore.serviceState that only :bg keeps current.
+            RemoteWorkerService hosts the subscription worker in :bg instead.
+        -->
+        <service
+            android:name="androidx.work.multiprocess.RemoteWorkerService"
+            android:exported="false"
+            android:process=":bg" />
+
         <service
             android:name="io.nekohasekai.sagernet.bg.TileService"
             android:exported="true"
-            android:foregroundServiceType="systemExempted"
-            android:icon="@drawable/ic_service_active"
+            android:icon="@drawable/ic_box"
             android:label="@string/tile_title"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
-            android:process=":bg"
-            tools:ignore="ForegroundServicePermission"
-            tools:targetApi="n">
+            android:process=":bg">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>

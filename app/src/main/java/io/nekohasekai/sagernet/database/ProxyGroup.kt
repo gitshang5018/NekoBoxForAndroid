@@ -6,7 +6,7 @@ import com.esotericsoftware.kryo.io.ByteBufferOutput
 import io.nekohasekai.sagernet.GroupOrder
 import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.fmt.Serializable
+import io.nekohasekai.sagernet.fmt.ParcelableSerializable
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.applyDefaultValues
 
@@ -21,8 +21,10 @@ data class ProxyGroup(
     var order: Int = GroupOrder.ORIGIN,
     var isSelector: Boolean = false,
     var frontProxy: Long = -1L,
-    var landingProxy: Long = -1L
-) : Serializable() {
+    var landingProxy: Long = -1L,
+    // DNS server used to resolve the node server domains of this group
+    @ColumnInfo(defaultValue = "") var proxyServerNameserver: String = ""
+) : ParcelableSerializable() {
 
     @Transient
     var export = false
@@ -34,14 +36,20 @@ data class ProxyGroup(
     override fun serializeToBuffer(output: ByteBufferOutput) {
         if (export) {
 
-            output.writeInt(0)
+            output.writeInt(2)
             output.writeString(name)
             output.writeInt(type)
-            val subscription = subscription!!
+            // a corrupted backup restore can leave a subscription group without one
+            val subscription = subscription ?: SubscriptionBean().applyDefaultValues()
             subscription.serializeForShare(output)
+            // version 1: portable DoH address used to resolve the group's node domains
+            output.writeString(proxyServerNameserver)
+            // version 2: selector flag; frontProxy/landingProxy are local row ids
+            // and stay unexported
+            output.writeBoolean(isSelector)
 
         } else {
-            output.writeInt(0)
+            output.writeInt(2)
             output.writeLong(id)
             output.writeLong(userOrder)
             output.writeBoolean(ungrouped)
@@ -49,9 +57,15 @@ data class ProxyGroup(
             output.writeInt(type)
 
             if (type == GroupType.SUBSCRIPTION) {
-                subscription?.serializeToBuffer(output)
+                // a corrupted backup restore can leave a subscription group without one
+                val subscription = subscription ?: SubscriptionBean().applyDefaultValues()
+                subscription.serializeToBuffer(output)
             }
             output.writeInt(order)
+            output.writeString(proxyServerNameserver)
+            output.writeBoolean(isSelector)
+            output.writeLong(frontProxy)
+            output.writeLong(landingProxy)
         }
     }
 
@@ -65,6 +79,12 @@ data class ProxyGroup(
             this.subscription = subscription
 
             subscription.deserializeFromShare(input)
+            if (version >= 1) {
+                proxyServerNameserver = input.readString()
+            }
+            if (version >= 2) {
+                isSelector = input.readBoolean()
+            }
         } else {
             val version = input.readInt()
 
@@ -81,6 +101,14 @@ data class ProxyGroup(
                 subscription.deserializeFromBuffer(input)
             }
             order = input.readInt()
+            if (version >= 1) {
+                proxyServerNameserver = input.readString()
+            }
+            if (version >= 2) {
+                isSelector = input.readBoolean()
+                frontProxy = input.readLong()
+                landingProxy = input.readLong()
+            }
         }
     }
 
@@ -91,7 +119,7 @@ data class ProxyGroup(
     @androidx.room.Dao
     interface Dao {
 
-        @Query("SELECT * FROM proxy_groups ORDER BY userOrder")
+        @Query("SELECT * FROM proxy_groups ORDER BY userOrder, id")
         fun allGroups(): List<ProxyGroup>
 
         @Query("SELECT * FROM proxy_groups WHERE type = ${GroupType.SUBSCRIPTION}")
@@ -107,9 +135,6 @@ data class ProxyGroup(
         fun deleteById(groupId: Long): Int
 
         @Delete
-        fun deleteGroup(group: ProxyGroup)
-
-        @Delete
         fun deleteGroup(groupList: List<ProxyGroup>)
 
         @Insert
@@ -117,6 +142,26 @@ data class ProxyGroup(
 
         @Update
         fun updateGroup(group: ProxyGroup)
+
+        @Query("UPDATE proxy_groups SET userOrder = :order WHERE id = :id")
+        fun updateUserOrder(id: Long, order: Long)
+
+        @Query("UPDATE proxy_groups SET `order` = :order WHERE id = :id")
+        fun updateSortOrder(id: Long, order: Int): Int
+
+        @Query(
+            "UPDATE proxy_groups SET frontProxy = -1 " +
+                    "WHERE frontProxy > 0 AND NOT EXISTS " +
+                    "(SELECT 1 FROM proxy_entities WHERE id = proxy_groups.frontProxy)"
+        )
+        fun resetDanglingFrontProxies(): Int
+
+        @Query(
+            "UPDATE proxy_groups SET landingProxy = -1 " +
+                    "WHERE landingProxy > 0 AND NOT EXISTS " +
+                    "(SELECT 1 FROM proxy_entities WHERE id = proxy_groups.landingProxy)"
+        )
+        fun resetDanglingLandingProxies(): Int
 
         @Query("DELETE FROM proxy_groups")
         fun reset()
@@ -128,7 +173,7 @@ data class ProxyGroup(
 
     companion object {
         @JvmField
-        val CREATOR = object : Serializable.CREATOR<ProxyGroup>() {
+        val CREATOR = object : ParcelableSerializable.CREATOR<ProxyGroup>() {
 
             override fun newInstance(): ProxyGroup {
                 return ProxyGroup()
@@ -140,4 +185,18 @@ data class ProxyGroup(
         }
     }
 
+}
+
+// 前置 / 落地指向不存在的节点时改成空值（-1），与删节点时的 SQL 清理（resetDangling*）同一规则。返回改动处数
+internal fun ProxyGroup.dropMissingProxies(exists: (Long) -> Boolean): Int {
+    var cleared = 0
+    if (frontProxy > 0 && !exists(frontProxy)) {
+        frontProxy = -1
+        cleared++
+    }
+    if (landingProxy > 0 && !exists(landingProxy)) {
+        landingProxy = -1
+        cleared++
+    }
+    return cleared
 }

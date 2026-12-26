@@ -1,0 +1,48 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {},
+    "trafficMap": {
+      "proxy": [
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-naive"
+    },
+    "boxTagNames": {
+      "proxy": "golden-naive"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.naive-plugin.json",
+      "pluginId": "naive-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 1,
+          "port": 36011,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 45249,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      36011,
+      45249
+    ],
+    "paths": [],
+    "secrets": []
+  }
+}

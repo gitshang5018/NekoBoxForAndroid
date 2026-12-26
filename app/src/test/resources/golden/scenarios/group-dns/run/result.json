@@ -1,0 +1,73 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {
+      "2": "g-2",
+      "3": "g-3",
+      "4": "g-4"
+    },
+    "trafficMap": {
+      "g-2": [
+        2
+      ],
+      "g-3": [
+        3
+      ],
+      "g-4": [
+        4
+      ],
+      "proxy": [
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-gdns-main",
+      "outbound[1]": "golden-gdns-other-group",
+      "outbound[2]": "golden-gdns-ip",
+      "outbound[3]": "golden-gdns-xray"
+    },
+    "boxTagNames": {
+      "g-2": "golden-gdns-other-group",
+      "g-3": "golden-gdns-ip",
+      "g-4": "golden-gdns-xray",
+      "proxy": "golden-gdns-main"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 3,
+          "profileId": 4,
+          "port": 40043,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 37623,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "u8527f591ea11ae7a",
+            "password": "p4b7bf5d7675fa8241a3399b9322afa98"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      40043,
+      37623
+    ],
+    "paths": [],
+    "secrets": [
+      "u8527f591ea11ae7a",
+      "p4b7bf5d7675fa8241a3399b9322afa98"
+    ]
+  }
+}

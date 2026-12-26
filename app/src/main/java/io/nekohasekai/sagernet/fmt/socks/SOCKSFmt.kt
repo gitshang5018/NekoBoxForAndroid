@@ -1,18 +1,17 @@
 package io.nekohasekai.sagernet.fmt.socks
 
+import io.nekohasekai.sagernet.fmt.isLinkFlagTrue
 import io.nekohasekai.sagernet.ktx.decodeBase64UrlSafe
 import io.nekohasekai.sagernet.ktx.toLink
-import io.nekohasekai.sagernet.ktx.unUrlSafe
 import io.nekohasekai.sagernet.ktx.urlSafe
+import io.nekohasekai.sagernet.ktx.withHttpScheme
 import moe.matsuri.nb4a.SingBoxOptions
-import moe.matsuri.nb4a.utils.NGUtil
-import moe.matsuri.nb4a.utils.Util
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 fun parseSOCKS(link: String): SOCKSBean {
-    val url = ("http://" + link.substringAfter("://")).toHttpUrlOrNull()
-        ?: error("Not supported: $link")
+    val url = link.withHttpScheme("http").toHttpUrlOrNull()
+        ?: error("Not supported socks link")
 
     return SOCKSBean().apply {
         protocol = when {
@@ -29,10 +28,18 @@ fun parseSOCKS(link: String): SOCKSBean {
         if (password.isNullOrBlank() && !username.isNullOrBlank()) {
             try {
                 val n = username.decodeBase64UrlSafe()
-                username = n.substringBefore(":")
-                password = n.substringAfter(":")
+                // Only adopt the decoded value when it really is a v2rayN
+                // "user:pass" blob; a plain-text username can itself be valid
+                // base64 ("user" etc.) and must not be rewritten.
+                if (n.contains(":")) {
+                    username = n.substringBefore(":")
+                    password = n.substringAfter(":")
+                }
             } catch (_: Exception) {
             }
+        }
+        url.queryParameter("uot")?.let {
+            if (it.isLinkFlagTrue()) sUoT = true
         }
     }
 }
@@ -42,24 +49,9 @@ fun SOCKSBean.toUri(): String {
     val builder = HttpUrl.Builder().scheme("http").host(serverAddress).port(serverPort)
     if (!username.isNullOrBlank()) builder.username(username)
     if (!password.isNullOrBlank()) builder.password(password)
+    if (sUoT) builder.addQueryParameter("uot", "1")
     if (!name.isNullOrBlank()) builder.encodedFragment(name.urlSafe())
-    return builder.toLink("socks${protocolVersion()}")
-
-}
-
-fun SOCKSBean.toV2rayN(): String {
-
-    var link = ""
-    if (username.isNotBlank()) {
-        link += username.urlSafe() + ":" + password.urlSafe() + "@"
-    }
-    link += "$serverAddress:$serverPort"
-    link = "socks://" + NGUtil.encode(link)
-    if (name.isNotBlank()) {
-        link += "#" + name.urlSafe()
-    }
-
-    return link
+    return builder.toLink("socks${protocolVersionName()}")
 
 }
 

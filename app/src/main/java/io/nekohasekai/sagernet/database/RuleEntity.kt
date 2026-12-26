@@ -52,26 +52,27 @@ data class RuleEntity(
         }
     }
 
-    fun displayOutbound(): String {
+    // profileName：出站指定节点时那个节点的名字（RuleRepository.outboundProfileNames 在后台查好），
+    // 节点已不存在时为 null。本函数不查库，可在主线程绑定视图时调用
+    fun displayOutbound(profileName: String?): String {
         return when (outbound) {
             0L -> app.getString(R.string.route_proxy)
             -1L -> app.getString(R.string.route_bypass)
             -2L -> app.getString(R.string.route_block)
-            else -> ProfileManager.getProfile(outbound)?.displayName()
-                ?: app.getString(R.string.error_title)
+            else -> profileName ?: app.getString(R.string.error_title)
         }
     }
 
     @androidx.room.Dao
     interface Dao {
 
-        @Query("SELECT * from rules WHERE (packages != '') AND enabled = 1")
-        fun checkVpnNeeded(): List<RuleEntity>
-
-        @Query("SELECT * FROM rules ORDER BY userOrder")
+        @Query("SELECT * FROM rules ORDER BY userOrder, id")
         fun allRules(): List<RuleEntity>
 
-        @Query("SELECT * FROM rules WHERE enabled = :enabled ORDER BY userOrder")
+        @Query("SELECT outbound FROM rules WHERE outbound > 0")
+        fun profileTargets(): List<Long>
+
+        @Query("SELECT * FROM rules WHERE enabled = :enabled ORDER BY userOrder, id")
         fun enabledRules(enabled: Boolean = true): List<RuleEntity>
 
         @Query("SELECT MAX(userOrder) + 1 FROM rules")
@@ -84,9 +85,6 @@ data class RuleEntity(
         fun deleteById(ruleId: Long): Int
 
         @Delete
-        fun deleteRule(rule: RuleEntity)
-
-        @Delete
         fun deleteRules(rules: List<RuleEntity>)
 
         @Insert
@@ -95,8 +93,11 @@ data class RuleEntity(
         @Update
         fun updateRule(rule: RuleEntity)
 
-        @Update
-        fun updateRules(rules: List<RuleEntity>)
+        @Query("UPDATE rules SET enabled = :enabled WHERE id = :ruleId")
+        fun updateEnabled(ruleId: Long, enabled: Boolean)
+
+        @Query("UPDATE rules SET userOrder = :order WHERE id = :id")
+        fun updateOrder(id: Long, order: Long)
 
         @Query("DELETE FROM rules")
         fun reset()
@@ -108,3 +109,7 @@ data class RuleEntity(
 
 
 }
+
+// 规则出站里指定的节点 id（outbound > 0，0 / -1 / -2 是代理 / 直连 / 阻断），去重、保持出现顺序
+internal fun profileOutboundIds(rules: Collection<RuleEntity>): List<Long> =
+    rules.asSequence().map { it.outbound }.filter { it > 0L }.distinct().toList()

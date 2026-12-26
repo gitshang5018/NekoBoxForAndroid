@@ -2,17 +2,19 @@ package moe.matsuri.nb4a.ui
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
+import android.widget.Toast
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceViewHolder
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.databinding.LayoutDialogInputBinding
 
 class MTUPreference
 @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null, defStyle: Int = R.attr.dropdownPreferenceStyle
+    context: Context, attrs: AttributeSet? = null, defStyle: Int = androidx.preference.R.attr.dropdownPreferenceStyle
 ) : ListPreference(context, attrs, defStyle, 0) {
 
     init {
@@ -26,17 +28,28 @@ class MTUPreference
         super.onBindViewHolder(holder)
         val itemView: View = holder.itemView
         itemView.setOnLongClickListener {
-            val view = EditText(context).apply {
+            val binding = LayoutDialogInputBinding.inflate(LayoutInflater.from(context))
+            binding.inputLayout.hint = context.getString(R.string.mtu)
+            binding.edit.apply {
                 inputType = EditorInfo.TYPE_CLASS_NUMBER
                 setText(preferenceDataStore?.getString(key, "") ?: "")
             }
 
             MaterialAlertDialogBuilder(context).setTitle("MTU")
-                .setView(view)
+                .setView(binding.root)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
-                    val mtu = view.text.toString().toInt()
-                    if (mtu < 1000 || mtu > 10000) return@setPositiveButton
-                    value = mtu.toString()
+                    val mtu = binding.edit.text.toString().toIntOrNull()
+                    if (mtu == null || mtu < 1000 || mtu > 10000) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.integer_range_error, 1000, 10000),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@setPositiveButton
+                    }
+                    // go through the change listener so SettingsPreferenceFragment's
+                    // reloadListener fires; only persist when it accepts the value
+                    if (callChangeListener(mtu.toString())) value = mtu.toString()
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()

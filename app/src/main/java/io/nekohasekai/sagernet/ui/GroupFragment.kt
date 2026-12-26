@@ -2,64 +2,119 @@ package io.nekohasekai.sagernet.ui
 
 import android.content.Intent
 import android.os.Bundle
-import android.text.format.Formatter
+import android.text.format.DateFormat
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.*
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
+
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.*
+import io.nekohasekai.sagernet.databinding.LayoutGroupBinding
 import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
+import io.nekohasekai.sagernet.fmt.haveLink
 import io.nekohasekai.sagernet.fmt.toUniversalLink
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.ktx.*
-import io.nekohasekai.sagernet.widget.ListListener
+import io.nekohasekai.sagernet.widget.hostMainScrollable
 import io.nekohasekai.sagernet.widget.QRCodeDialog
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
-import kotlinx.coroutines.delay
+import io.nekohasekai.sagernet.widget.insertClamped
+import io.nekohasekai.sagernet.widget.syncDifferConfig
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import moe.matsuri.nb4a.utils.Util
 import moe.matsuri.nb4a.utils.toBytesString
-import java.lang.NumberFormatException
 import java.util.*
+
+// 分组卡片显示的字段：差量比较只看这些，别的字段变了不重绑。进度条不在其中——
+// 它的状态在 GroupUpdater.progress / updating，不在 ProxyGroup 上，走 PAYLOAD_PROGRESS 专用通知
+private data class GroupCardState(
+    val name: String?,
+    val ungrouped: Boolean,
+    val type: Int,
+    val hasSubscription: Boolean,
+    val bytesUsed: Long?,
+    val bytesRemaining: Long?,
+    val expiryDate: Long?,
+    val username: String?,
+    val lastUpdated: Long?,
+)
+
+private fun ProxyGroup.cardState(): GroupCardState {
+    val subscription = subscription
+    return GroupCardState(
+        name = name.takeIf { !it.isNullOrBlank() },
+        ungrouped = ungrouped,
+        type = type,
+        hasSubscription = subscription != null,
+        bytesUsed = subscription?.bytesUsed,
+        bytesRemaining = subscription?.bytesRemaining,
+        expiryDate = subscription?.expiryDate,
+        username = subscription?.username,
+        lastUpdated = subscription?.lastUpdated,
+    )
+}
+
+// 身份按 id；内容按卡片显示的字段。getChangePayload 不覆盖：内容变了就整卡重绑（null payload），
+// 与原来 groupUpdated 的 notifyItemChanged(index) 一致
+private val GROUP_DIFF = object : DiffUtil.ItemCallback<ProxyGroup>() {
+    override fun areItemsTheSame(oldItem: ProxyGroup, newItem: ProxyGroup) = oldItem.id == newItem.id
+
+    override fun areContentsTheSame(oldItem: ProxyGroup, newItem: ProxyGroup) =
+        oldItem.cardState() == newItem.cardState()
+}
+
 
 class GroupFragment : ToolbarFragment(R.layout.layout_group),
     Toolbar.OnMenuItemClickListener {
 
-    lateinit var activity: MainActivity
-    lateinit var groupListView: RecyclerView
-    lateinit var layoutManager: LinearLayoutManager
+    // 首次访问在 onViewCreated 里（已附着），之后沿用同一个宿主 Activity
+    val activity: MainActivity by lazy(LazyThreadSafetyMode.NONE) { requireActivity() as MainActivity }
+
+    // 只在 onViewCreated 到 onDestroyView 之间有效
+    private var _binding: LayoutGroupBinding? = null
+    private val binding get() = _binding!!
+    val groupListView: RecyclerView get() = binding.groupList
+
+    // 列表数据、选中分组 id 与仓库监听在 ViewModel 里：旋转后不重读库，滚动位置随之恢复
+    val groupModel: GroupViewModel by viewModels()
+
+    // 适配器和撤销管理器每次建视图都重建，onDestroy 还要据此判断是否建过，所以保留 lateinit
     lateinit var groupAdapter: GroupAdapter
     lateinit var undoManager: UndoSnackbarManager<ProxyGroup>
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        activity = requireActivity() as MainActivity
+        _binding = LayoutGroupBinding.bind(view)
 
-        ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.menu_group)
         toolbar.inflateMenu(R.menu.add_group_menu)
         toolbar.setOnMenuItemClickListener(this)
 
-        groupListView = view.findViewById(R.id.group_list)
-        layoutManager = FixedLinearLayoutManager(groupListView)
-        groupListView.layoutManager = layoutManager
+        hostMainScrollable(groupListView, appBar = binding.appbar.root)
+        groupListView.layoutManager = FixedLinearLayoutManager(groupListView)
+
+        // onViewCreated can run again: 数据留在 ViewModel 里，新适配器直接取现成的列表
         groupAdapter = GroupAdapter()
-        GroupManager.addListener(groupAdapter)
         groupListView.adapter = groupAdapter
 
         undoManager = UndoSnackbarManager(activity, groupAdapter)
+        // 撤销管理器建好之后再接上：ViewModel 的通知经适配器的 mutate 用到它
+        groupModel.attach(groupAdapter)
 
-        ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+        ItemTouchHelper(object : DragScaleCallback(
             ItemTouchHelper.UP or ItemTouchHelper.DOWN, ItemTouchHelper.START
         ) {
             override fun getSwipeDirs(
@@ -84,16 +139,20 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                 val index = viewHolder.bindingAdapterPosition
+                // 滑出动画期间这一行可能已被别处的刷新移除，此时没有位置可删
+                if (index == RecyclerView.NO_POSITION) return
+                // 先取项再移除：移除后这个 holder 已不在任何位置
+                val group = (viewHolder as GroupHolder).proxyGroup
                 groupAdapter.remove(index)
-                undoManager.remove(index to (viewHolder as GroupHolder).proxyGroup)
+                undoManager.remove(index to group)
             }
 
             override fun onMove(
                 recyclerView: RecyclerView,
                 viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
             ): Boolean {
-                groupAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
-                return true
+                // NO_POSITION 由 moveUserOrder 挡掉，返回 false
+                return groupAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
             }
 
             override fun clearView(
@@ -114,199 +173,180 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             }
 
             R.id.action_update_all -> {
-                MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.confirm)
-                    .setMessage(R.string.update_all_subscription)
-                    .setPositiveButton(R.string.yes) { _, _ ->
-                        SagerDatabase.groupDao.allGroups()
+                requireContext().confirm(R.string.update_all_subscription) {
+                    // getAllGroups 是阻塞读库，不能留在主线程
+                    // 进程级：全部订阅更新（startUpdate）要在页面离开后继续，不碰界面
+                    runOnDefaultDispatcher {
+                        GroupRepository.getAllGroups()
                             .filter { it.type == GroupType.SUBSCRIPTION }
                             .forEach {
                                 GroupUpdater.startUpdate(it, true)
                             }
                     }
-                    .setNegativeButton(R.string.no, null)
-                    .show()
+                }
             }
         }
         return true
     }
 
-    private lateinit var selectedGroup: ProxyGroup
+    // 逐个节点生成链接。库里可能还留着入口加固前导入、或从备份恢复的坏节点：
+    // 生成失败的跳过，不让一个坏节点拖垮整组导出。返回链接与给导出结果追加的
+    // 跳过提示（没跳过为 null）；整体返回 null 表示读库失败、已经提示过
+    private suspend fun stdLinksOfGroup(groupId: Long): Pair<String, String?>? {
+        val profiles = try {
+            ProfileRepository.getProfilesByGroup(groupId)
+        } catch (e: Exception) {
+            Logs.w(e)
+            showSnackbar(e.readableMessage)
+            return null
+        }
+        var skipped = 0
+        val links = profiles.filter { it.haveLink() }.mapNotNull { profile ->
+            runCatching { profile.toStdLink() }.onFailure {
+                Logs.w(it)
+                skipped++
+            }.getOrNull()
+        }.joinToString("\n")
+        val note = if (skipped > 0) app.getString(R.string.share_links_skipped, skipped) else null
+        return links to note
+    }
 
     private val exportProfiles =
-        registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { data ->
             if (data != null) {
+                // 选择器比本页面活得久：进程重建后结果送达一个全新的页面实例，点菜单的那次点击已不存在，
+                // 分组 id 只能取 ViewModel 里（SavedStateHandle）保存的那份
+                val groupId = groupModel.selectedGroupId
+                // 进程级：把分组链接写进用户选的文件，页面重建或离开后也要写完（writeToDocument 自己判界面是否还在）
                 runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(selectedGroup.id)
-                    val links = profiles.joinToString("\n") { it.toStdLink(compact = true) }
-                    try {
-                        (requireActivity() as MainActivity).contentResolver.openOutputStream(
-                            data
-                        )!!.bufferedWriter().use {
-                            it.write(links)
-                        }
-                        onMainDispatcher {
-                            snackbar(getString(R.string.action_export_msg)).show()
-                        }
-                    } catch (e: Exception) {
-                        Logs.w(e)
-                        onMainDispatcher {
-                            snackbar(e.readableMessage).show()
-                        }
-                    }
-
+                    val (links, note) = stdLinksOfGroup(groupId) ?: return@runOnDefaultDispatcher
+                    // writeToDocument 拒绝空内容而不是把选中的文件截成 0 字节：
+                    // 组里没有可分享的节点时什么都不写
+                    writeToDocument(data, links, note)
                 }
             }
         }
 
-    inner class GroupAdapter : RecyclerView.Adapter<GroupHolder>(),
-        GroupManager.Listener,
+    inner class GroupAdapter : ListAdapter<ProxyGroup, GroupHolder>(syncDifferConfig(GROUP_DIFF)),
+        GroupViewModel.Host,
         UndoSnackbarManager.Interface<ProxyGroup> {
 
-        val groupList = ArrayList<ProxyGroup>()
+        // 数据在 ViewModel 里，适配器只管显示。ViewModel 在适配器构造时取一次存着：
+        // 撤销提交等后台回调晚于视图销毁时也不必再经 Fragment 去找它
+        private val model = groupModel
 
-        suspend fun reload() {
-            val groups = SagerDatabase.groupDao.allGroups().toMutableList()
-            if (groups.size > 1 && SagerDatabase.proxyDao.countByGroup(groups.find { it.ungrouped }!!.id) == 0L) groups.removeAll { it.ungrouped }
-            groupList.clear()
-            groupList.addAll(groups)
-            groupListView.post {
-                notifyDataSetChanged()
-            }
-        }
+        // 当前列表的可变工作副本（ViewModel 持有），同时就是 differ 持有的那一个实例（ListAdapter 的 currentList 是它的只读视图）。
+        // 整表变化（重读、新增、库里删除、编辑器改动）一律由 ViewModel 经 submit 提交一份新副本，由 DiffUtil 发通知；
+        // 只有三条主线程同步路径就地改它并紧跟精确的 notify：滑动删除、撤销插回、拖动换位
+        // （ItemTouchHelper 要求当场可见，撤销下标只对删除当时的列表有效）。主线程之外不碰
+        val groupList: ArrayList<ProxyGroup> get() = model.groupList
+
 
         init {
             setHasStableIds(true)
-
-            runOnDefaultDispatcher {
-                reload()
-            }
+            // 把 ViewModel 的工作副本交给 differ（旋转后是现成的列表，行直接出现），之后它们始终是同一个实例
+            submitList(groupList)
+            // 进程重建后第一批分组到达时才有内容可恢复：滚动位置等布局状态等到列表非空再恢复，
+            // 免得在空列表上布局时把已保存的位置丢掉
+            stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
         }
+
+        // GroupViewModel.Host
+        override fun mutate(block: () -> Unit) = undoManager.mutate(block)
+
+        override fun submit(groups: ArrayList<ProxyGroup>) = submitList(groups)
+
+        override fun notifyChanged(index: Int, payload: Any?) = notifyItemChanged(index, payload)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GroupHolder {
             return GroupHolder(LayoutGroupItemBinding.inflate(layoutInflater, parent, false))
         }
 
         override fun onBindViewHolder(holder: GroupHolder, position: Int) {
-            holder.bind(groupList[position])
+            holder.bind(getItem(position))
         }
 
-        override fun getItemCount(): Int {
-            return groupList.size
+        override fun onBindViewHolder(holder: GroupHolder, position: Int, payloads: List<Any>) {
+            if (payloads.isNotEmpty() && payloads.all { it == GroupViewModel.PAYLOAD_PROGRESS }) {
+                holder.bindProgress(getItem(position))
+            } else {
+                onBindViewHolder(holder, position)
+            }
+        }
+
+        // 行被回收时取消它还在途的节点数查询
+        override fun onViewRecycled(holder: GroupHolder) {
+            holder.cancelPendingCount()
+            super.onViewRecycled(holder)
         }
 
         override fun getItemId(position: Int): Long {
-            return groupList[position].id
+            return getItem(position).id
         }
 
         private val updated = HashSet<ProxyGroup>()
 
-        fun move(from: Int, to: Int) {
-            val first = groupList[from]
-            var previousOrder = first.userOrder
-            val (step, range) = if (from < to) Pair(1, from until to) else Pair(
-                -1, to + 1 downTo from
-            )
-            for (i in range) {
-                val next = groupList[i + step]
-                val order = next.userOrder
-                next.userOrder = previousOrder
-                previousOrder = order
-                groupList[i] = next
-                updated.add(next)
+        fun move(from: Int, to: Int): Boolean {
+            val moved = moveUserOrder(from, to, ProxyGroup::userOrder, groupList::get) { i, group ->
+                groupList[i] = group
+                updated.add(group)
             }
-            first.userOrder = previousOrder
-            groupList[to] = first
-            updated.add(first)
-            notifyItemMoved(from, to)
+            if (moved) {
+                model.beginDrag()
+                notifyItemMoved(from, to)
+            }
+            return moved
         }
 
-        fun commitMove() = runOnDefaultDispatcher {
-            updated.forEach { SagerDatabase.groupDao.updateGroup(it) }
-            updated.clear()
+        fun commitMove() {
+            // swap out the pending moves on the main thread: move() adds
+            // to `updated` there while the write below iterates it
+            val updated = HashSet(updated)
+            this.updated.clear()
+            val deferredReload = model.endDrag()
+            // 进程级：分组拖动排序的落库，页面随后离开也要写完
+            runOnDefaultDispatcher {
+                GroupRepository.updateUserOrders(updated)
+                // 拖动期间被挡下的重读，要等新顺序落库后再读
+                if (deferredReload) model.reload()
+            }
         }
 
+        // 滑动删除：就地改（见 groupList 的说明）
         fun remove(index: Int) {
             groupList.removeAt(index)
             notifyItemRemoved(index)
         }
 
+        // 撤销插回：就地改，下标夹在当前范围内
         override fun undo(actions: List<Pair<Int, ProxyGroup>>) {
             for ((index, item) in actions) {
-                groupList.add(index, item)
-                notifyItemInserted(index)
+                notifyItemInserted(groupList.insertClamped(index, item))
             }
         }
 
         override fun commit(actions: List<Pair<Int, ProxyGroup>>) {
             val groups = actions.map { it.second }
+            // 进程级：撤销窗口到期的分组删除落库；其后的 reload 在 ViewModel 作用域里，页面真正关闭时什么也不做
             runOnDefaultDispatcher {
-                GroupManager.deleteGroup(groups)
-                reload()
-            }
-        }
-
-        override suspend fun groupAdd(group: ProxyGroup) {
-            groupList.add(group)
-            delay(300L)
-
-            onMainDispatcher {
-                undoManager.flush()
-                notifyItemInserted(groupList.size - 1)
-
-                if (group.type == GroupType.SUBSCRIPTION) {
-                    GroupUpdater.startUpdate(group, true)
-                }
-            }
-        }
-
-        override suspend fun groupRemoved(groupId: Long) {
-            val index = groupList.indexOfFirst { it.id == groupId }
-            if (index == -1) return
-            onMainDispatcher {
-                undoManager.flush()
-                if (SagerDatabase.groupDao.allGroups().size <= 2) {
-                    runOnDefaultDispatcher {
-                        reload()
-                    }
-                } else {
-                    groupList.removeAt(index)
-                    notifyItemRemoved(index)
-                }
-            }
-        }
-
-        override suspend fun groupUpdated(group: ProxyGroup) {
-            val index = groupList.indexOfFirst { it.id == group.id }
-            if (index == -1) {
-                reload()
-                return
-            }
-            groupList[index] = group
-            onMainDispatcher {
-                undoManager.flush()
-
-                notifyItemChanged(index)
-            }
-        }
-
-        override suspend fun groupUpdated(groupId: Long) {
-            val index = groupList.indexOfFirst { it.id == groupId }
-            if (index == -1) {
-                reload()
-                return
-            }
-            onMainDispatcher {
-                notifyItemChanged(index)
+                GroupRepository.deleteGroups(groups)
+                // 删完刷新列表
+                model.reload()
             }
         }
 
     }
 
-    override fun onDestroy() {
+    override fun onDestroyView() {
         if (::groupAdapter.isInitialized) {
-            GroupManager.removeListener(groupAdapter)
+            // 拖动中途销毁时由 ViewModel 放弃这次拖动并按库重读，摘掉的适配器不再收通知
+            groupModel.detach(groupAdapter)
         }
+        _binding = null
+        super.onDestroyView()
+    }
 
+    override fun onDestroy() {
         super.onDestroy()
 
         if (!::undoManager.isInitialized) return
@@ -317,7 +357,23 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         RecyclerView.ViewHolder(binding.root),
         PopupMenu.OnMenuItemClickListener {
 
-        lateinit var proxyGroup: ProxyGroup
+        // 页面作用域：holder 由适配器在视图存活时创建，视图销毁时取消；
+        // 节点数查询每次 bind / 回收时先取消上一次的，复用后的 holder 不会收到旧分组的结果
+        private val viewScope = viewLifecycleOwner.lifecycleScope
+        private var countJob: Job? = null
+
+        fun cancelPendingCount() {
+            countJob?.cancel()
+            countJob = null
+        }
+
+        // 最近一次绑定的项，只在取不到当前位置时兜底
+        private var boundGroup: ProxyGroup? = null
+
+        // 动作（二维码、立即更新、滑动 / 拖动判定）取用的分组：每次取当前位置的最新项。
+        // 差量认为内容没变时不会重绑，持有绑定那一刻的实例会让这些动作读到过期的订阅链接
+        val proxyGroup: ProxyGroup
+            get() = (bindingAdapter as? GroupAdapter)?.groupList?.getOrNull(bindingAdapterPosition) ?: boundGroup!!
         val groupName = binding.groupName
         val groupStatus = binding.groupStatus
         val groupTraffic = binding.groupTraffic
@@ -328,13 +384,6 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         val subscriptionUpdateProgress = binding.subscriptionUpdateProgress
 
         override fun onMenuItemClick(item: MenuItem): Boolean {
-
-            fun export(link: String) {
-                val success = SagerNet.trySetPrimaryClip(link)
-                activity.snackbar(if (success) R.string.action_export_msg else R.string.action_export_err)
-                    .show()
-            }
-
             when (item.itemId) {
                 R.id.action_universal_qr -> {
                     QRCodeDialog(
@@ -343,17 +392,21 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 }
 
                 R.id.action_universal_clipboard -> {
-                    export(proxyGroup.toUniversalLink())
+                    activity.snackbar(exportToClipboard(proxyGroup.toUniversalLink())).show()
                 }
 
                 R.id.action_export_clipboard -> {
-                    runOnDefaultDispatcher {
-                        val profiles = SagerDatabase.proxyDao.getByGroup(selectedGroup.id)
-                        val links = profiles.joinToString("\n") { it.toStdLink(compact = true) }
-                        onMainDispatcher {
-                            SagerNet.trySetPrimaryClip(links)
-                            snackbar(getString(R.string.copy_toast_msg)).show()
-                        }
+                    // 页面内的操作：IO 线程生成链接，回主线程复制并提示；页面离开就不再弹
+                    val groupId = proxyGroup.id
+                    viewScope.launch {
+                        val (links, note) = onIoDispatcher { stdLinksOfGroup(groupId) }
+                            ?: return@launch
+                        // 大分组的链接可能超过 binder 事务上限，按实际结果提示；
+                        // 一条链接都没有时不复制空串，与导出到文件一致
+                        val result = if (links.isEmpty()) R.string.action_export_err
+                        else exportToClipboard(links)
+                        activity.snackbar(listOfNotNull(activity.getString(result), note).joinToString("\n"))
+                            .show()
                     }
                 }
 
@@ -362,11 +415,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 }
 
                 R.id.action_clear -> {
+                    // 对话框期间列表可能变动，先取下 id
+                    val groupId = proxyGroup.id
                     MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.confirm)
                         .setMessage(R.string.clear_profiles_message)
                         .setPositiveButton(R.string.yes) { _, _ ->
+                            // 进程级：确认后的清空分组落库，不随页面取消
                             runOnDefaultDispatcher {
-                                GroupManager.clearGroup(proxyGroup.id)
+                                GroupRepository.clearGroup(groupId)
                             }
                         }
                         .setNegativeButton(android.R.string.cancel, null)
@@ -378,14 +434,37 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
 
+        fun bindProgress(group: ProxyGroup) {
+            if (group.id in GroupUpdater.updating) {
+                subscriptionUpdateProgress.isVisible = true
+
+                if (!GroupUpdater.progress.containsKey(group.id)) {
+                    subscriptionUpdateProgress.isIndeterminate = true
+                } else {
+                    subscriptionUpdateProgress.isIndeterminate = false
+                    GroupUpdater.progress[group.id]?.let {
+                        subscriptionUpdateProgress.max = it.max
+                        subscriptionUpdateProgress.progress = it.progress
+                    }
+                }
+
+                updateButton.isInvisible = true
+                editButton.isGone = true
+            } else {
+                // 进度条常驻占位（invisible），更新开始 / 结束时卡片高度不变
+                subscriptionUpdateProgress.isInvisible = true
+                updateButton.isInvisible = group.type != GroupType.SUBSCRIPTION
+                editButton.isGone = group.ungrouped
+            }
+        }
+
         fun bind(group: ProxyGroup) {
-            proxyGroup = group
+            cancelPendingCount()
+            boundGroup = group
 
-            itemView.setOnClickListener { }
-
-            editButton.isGone = proxyGroup.ungrouped
-            updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
-            groupName.text = proxyGroup.displayName()
+            editButton.isGone = group.ungrouped
+            updateButton.isInvisible = group.type != GroupType.SUBSCRIPTION
+            groupName.text = group.displayName()
 
             editButton.setOnClickListener {
                 startActivity(Intent(it.context, GroupSettingsActivity::class.java).apply {
@@ -398,7 +477,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             }
 
             optionsButton.setOnClickListener {
-                selectedGroup = proxyGroup
+                groupModel.selectedGroupId = group.id
 
                 val popup = PopupMenu(requireContext(), it)
                 popup.menuInflater.inflate(R.menu.group_action_menu, popup.menu)
@@ -410,135 +489,69 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 popup.show()
             }
 
-            if (proxyGroup.id in GroupUpdater.updating) {
-                (groupName.parent as LinearLayout).apply {
-                    setPadding(paddingLeft, dp2px(11), paddingRight, paddingBottom)
+            bindProgress(group)
+
+            // 流量与到期时间取 RawUpdater 从 Subscription-Userinfo 解析好的字段
+            val subscription = group.subscription
+            val lines = mutableListOf<String>()
+            if (subscription != null) {
+                val used = subscription.bytesUsed
+                val remain = subscription.bytesRemaining
+                if (remain > 0L) {
+                    lines += getString(
+                        R.string.subscription_traffic, used.toBytesString(), remain.toBytesString()
+                    )
+                } else if (used > 0L) {
+                    lines += getString(R.string.subscription_used, used.toBytesString())
                 }
-
-                subscriptionUpdateProgress.isVisible = true
-
-                if (!GroupUpdater.progress.containsKey(proxyGroup.id)) {
-                    subscriptionUpdateProgress.isIndeterminate = true
-                } else {
-                    subscriptionUpdateProgress.isIndeterminate = false
-                    GroupUpdater.progress[proxyGroup.id]?.let {
-                        subscriptionUpdateProgress.max = it.max
-                        subscriptionUpdateProgress.progress = it.progress
-                    }
+                if (subscription.expiryDate > 0) {
+                    lines += getString(
+                        R.string.subscription_expire,
+                        Util.timeStamp2Text(subscription.expiryDate * 1000)
+                    )
                 }
-
-                updateButton.isInvisible = true
-                editButton.isGone = true
-            } else {
-                (groupName.parent as LinearLayout).apply {
-                    setPadding(paddingLeft, dp2px(15), paddingRight, paddingBottom)
-                }
-
-                subscriptionUpdateProgress.isVisible = false
-                updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
-                editButton.isGone = proxyGroup.ungrouped
             }
-
-            val subscription = proxyGroup.subscription
-            if (subscription != null && subscription.bytesUsed > 0L) { // SIP008 & Open Online Config
+            if (lines.isNotEmpty()) {
                 groupTraffic.isVisible = true
-                groupTraffic.text = if (subscription.bytesRemaining > 0L) {
-                    app.getString(
-                        R.string.subscription_traffic, Formatter.formatFileSize(
-                            app, subscription.bytesUsed
-                        ), Formatter.formatFileSize(
-                            app, subscription.bytesRemaining
-                        )
-                    )
-                } else {
-                    app.getString(
-                        R.string.subscription_used, Formatter.formatFileSize(
-                            app, subscription.bytesUsed
-                        )
-                    )
-                }
-                groupStatus.setPadding(0)
-            } else if (subscription != null && !subscription.subscriptionUserinfo.isNullOrBlank()) { // Raw
-                var text = ""
-
-                fun get(regex: String): String? {
-                    return regex.toRegex().findAll(subscription.subscriptionUserinfo).mapNotNull {
-                        if (it.groupValues.size > 1) it.groupValues[1] else null
-                    }.firstOrNull()
-                }
-
-                try {
-                    var used: Long = 0
-                    get("upload=([0-9]+)")?.apply {
-                        used += toLong()
-                    }
-                    get("download=([0-9]+)")?.apply {
-                        used += toLong()
-                    }
-                    val total = get("total=([0-9]+)")?.toLong() ?: 0
-                    val remain = total - used
-                    if (used > 0 || total > 0) {
-                        text += if (remain > 0) {
-                            getString(
-                                R.string.subscription_traffic,
-                                used.toBytesString(),
-                                remain.toBytesString()
-                            )
-                        } else {
-                            getString(R.string.subscription_used, used.toBytesString())
-                        }
-                    }
-                    get("expire=([0-9]+)")?.apply {
-                        text += "\n"
-                        text += getString(
-                            R.string.subscription_expire,
-                            Util.timeStamp2Text(this.toLong() * 1000)
-                        )
-                    }
-                } catch (_: NumberFormatException) {
-                    // ignore
-                }
-
-                if (text.isNotEmpty()) {
-                    groupTraffic.isVisible = true
-                    groupTraffic.text = text
-                    groupStatus.setPadding(0)
-                }
+                groupTraffic.text = lines.joinToString("\n")
             } else {
                 groupTraffic.isVisible = false
-                groupStatus.setPadding(0, 0, 0, dp2px(4))
             }
 
             groupUser.text = subscription?.username ?: ""
 
-            runOnDefaultDispatcher {
-                val size = SagerDatabase.proxyDao.countByGroup(group.id)
-                onMainDispatcher {
-                    @Suppress("DEPRECATION") when (group.type) {
-                        GroupType.BASIC -> {
-                            if (size == 0L) {
-                                groupStatus.setText(R.string.group_status_empty)
-                            } else {
-                                groupStatus.text = getString(R.string.group_status_proxies, size)
-                            }
+            countJob = viewScope.launch {
+                val size = onIoDispatcher { ProfileRepository.countProfilesByGroup(group.id) }
+                when (group.type) {
+                    GroupType.BASIC -> {
+                        if (size == 0L) {
+                            groupStatus.setText(R.string.group_status_empty)
+                        } else {
+                            groupStatus.text = getString(R.string.group_status_proxies, size)
                         }
+                    }
 
-                        GroupType.SUBSCRIPTION -> {
-                            groupStatus.text = if (size == 0L) {
-                                getString(R.string.group_status_empty_subscription)
+                    GroupType.SUBSCRIPTION -> {
+                        groupStatus.text = if (size == 0L) {
+                            getString(R.string.group_status_empty_subscription)
+                        } else {
+                            val subscription = group.subscription
+                            // 订阅缺失是损坏状态（GroupUpdater 也防着这种情况）；lastUpdated 为 0
+                            // 表示还没更新过，例如改了订阅链接之后：两种都不显示更新日期，免得显示成 1970 年
+                            if (subscription == null || subscription.lastUpdated <= 0L) {
+                                getString(R.string.group_status_proxies, size)
                             } else {
-                                val date = Date(group.subscription!!.lastUpdated * 1000L)
+                                val date = Date(subscription.lastUpdated * 1000L)
                                 getString(
                                     R.string.group_status_proxies_subscription,
                                     size,
-                                    "${date.month + 1} - ${date.date}"
+                                    DateFormat.getDateFormat(requireContext()).format(date)
                                 )
                             }
-
                         }
+
                     }
                 }
-
             }
 
         }

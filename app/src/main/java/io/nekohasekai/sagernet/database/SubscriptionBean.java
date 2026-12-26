@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.database;
 
-import androidx.annotation.NonNull;
 
 import com.esotericsoftware.kryo.io.ByteBufferInput;
 import com.esotericsoftware.kryo.io.ByteBufferOutput;
@@ -21,7 +20,8 @@ public class SubscriptionBean extends Serializable {
     public String customUserAgent;
     public Boolean autoUpdate;
     public Integer autoUpdateDelay;
-    public Integer lastUpdated;
+    // Long since Kryo version 4 (seconds; the in-place int is kept for older readers)
+    public Long lastUpdated;
 
     // SIP008
 
@@ -31,20 +31,24 @@ public class SubscriptionBean extends Serializable {
     // Open Online Config
 
     public String username;
-    public Integer expiryDate;
+    // Long since Kryo version 3: SIP008 "expire" is often far beyond 2038
+    public Long expiryDate;
     public List<String> protocols;
-
 
     // https://github.com/crossutility/Quantumult/blob/master/extra-subscription-feature.md
 
     public String subscriptionUserinfo;
+
+    // version 5：分组的 proxyServerNameserver 是否由订阅写入；只有它为 true 时，
+    // 订阅撤下该键才会清空分组设置，用户手填的值不受影响
+    public Boolean nameserverFromSubscription;
 
     public SubscriptionBean() {
     }
 
     @Override
     public void serializeToBuffer(ByteBufferOutput output) {
-        output.writeInt(1);
+        output.writeInt(5);
 
         output.writeInt(type);
 
@@ -56,9 +60,18 @@ public class SubscriptionBean extends Serializable {
         output.writeString(customUserAgent);
         output.writeBoolean(autoUpdate);
         output.writeInt(autoUpdateDelay);
-        output.writeInt(lastUpdated);
+        // clamped int in place for pre-v4 readers; the exact value follows at the end
+        output.writeInt((int) Math.min(lastUpdated, (long) Integer.MAX_VALUE));
 
         output.writeString(subscriptionUserinfo);
+
+        output.writeLong(bytesUsed);
+        output.writeLong(bytesRemaining);
+        output.writeLong(expiryDate);
+        // version 4：单独存储（Room 列）时是新增列，旧版本忽略它；ProxyGroup 的存储（备份 / Parcel）里订阅写在中间，旧版本读新格式会错位，计划不支持降级
+        output.writeLong(lastUpdated);
+        // version 5：同样追加在末尾，单独存储时旧版本忽略它；ProxyGroup 的存储里旧版本读会错位（同 version 4，不支持降级）；分享导入的 bean 不走默认值，可能为 null
+        output.writeBoolean(Boolean.TRUE.equals(nameserverFromSubscription));
     }
 
     public void serializeForShare(ByteBufferOutput output) {
@@ -86,8 +99,21 @@ public class SubscriptionBean extends Serializable {
         customUserAgent = input.readString();
         autoUpdate = input.readBoolean();
         autoUpdateDelay = input.readInt();
-        lastUpdated = input.readInt();
+        lastUpdated = (long) input.readInt();
         subscriptionUserinfo = input.readString();
+        if (version >= 2) {
+            bytesUsed = input.readLong();
+            bytesRemaining = input.readLong();
+            // downgrade-safe: an older build reads the high 32 bits (0 for any
+            // realistic timestamp) as the int and ignores the trailing 4 bytes
+            expiryDate = version >= 3 ? input.readLong() : (long) input.readInt();
+        }
+        if (version >= 4) {
+            lastUpdated = input.readLong();
+        }
+        if (version >= 5) {
+            nameserverFromSubscription = input.readBoolean();
+        }
     }
 
     public void deserializeFromShare(ByteBufferInput input) {
@@ -112,27 +138,15 @@ public class SubscriptionBean extends Serializable {
         if (customUserAgent == null) customUserAgent = "";
         if (autoUpdate == null) autoUpdate = false;
         if (autoUpdateDelay == null) autoUpdateDelay = 1440;
-        if (lastUpdated == null) lastUpdated = 0;
+        if (lastUpdated == null) lastUpdated = 0L;
+        if (nameserverFromSubscription == null) nameserverFromSubscription = false;
 
         if (bytesUsed == null) bytesUsed = 0L;
         if (bytesRemaining == null) bytesRemaining = 0L;
 
         if (username == null) username = "";
-        if (expiryDate == null) expiryDate = 0;
+        if (expiryDate == null) expiryDate = 0L;
         if (protocols == null) protocols = new ArrayList<>();
     }
-
-    public static final Creator<SubscriptionBean> CREATOR = new CREATOR<SubscriptionBean>() {
-        @NonNull
-        @Override
-        public SubscriptionBean newInstance() {
-            return new SubscriptionBean();
-        }
-
-        @Override
-        public SubscriptionBean[] newArray(int size) {
-            return new SubscriptionBean[size];
-        }
-    };
 
 }

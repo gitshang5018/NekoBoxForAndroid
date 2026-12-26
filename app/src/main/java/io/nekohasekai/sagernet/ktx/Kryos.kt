@@ -1,61 +1,43 @@
 package io.nekohasekai.sagernet.ktx
 
-import android.os.Parcel
-import android.os.Parcelable
+import com.esotericsoftware.kryo.KryoException
 import com.esotericsoftware.kryo.io.ByteBufferInput
 import com.esotericsoftware.kryo.io.ByteBufferOutput
-import java.io.InputStream
 import java.io.OutputStream
 
+// Kryo allocates char[n] / byte[n] from the varint length before it reads the
+// data, so a few crafted bytes in a sn:// link, a QR code or a backup file can
+// OOM the process. Beans are always deserialized from an in-memory array, so a
+// length can be checked against what is actually left in it first: a UTF-8
+// string of n chars takes at least n bytes.
+class BoundedByteBufferInput(bytes: ByteArray) : ByteBufferInput(bytes) {
 
-fun InputStream.byteBuffer() = ByteBufferInput(this)
+    private fun checkRemaining(length: Int, what: String) {
+        val remaining = limit() - position()
+        if (length < 0 || length > remaining) {
+            throw KryoException("$what length $length exceeds the $remaining bytes left")
+        }
+    }
+
+    override fun readBytes(length: Int): ByteArray {
+        checkRemaining(length, "byte array")
+        return super.readBytes(length)
+    }
+
+    override fun readString(): String? {
+        // readVarIntFlag() only peeks the flag bit. ASCII strings are read byte
+        // by byte and need no check; the UTF-8 form carries a char count + 1
+        // (0 = null, 1 = empty) that is allocated up front.
+        if (readVarIntFlag()) {
+            val start = position()
+            val count = readVarIntFlag(true)
+            if (count < 0) throw KryoException("Invalid string length")
+            if (count > 1) checkRemaining(count - 1, "string")
+            setPosition(start)
+        }
+        return super.readString()
+    }
+}
+
+fun ByteArray.byteBuffer() = BoundedByteBufferInput(this)
 fun OutputStream.byteBuffer() = ByteBufferOutput(this)
-
-fun ByteBufferInput.readStringList(): List<String> {
-    return mutableListOf<String>().apply {
-        repeat(readInt()) {
-            add(readString())
-        }
-    }
-}
-
-fun ByteBufferInput.readStringSet(): Set<String> {
-    return linkedSetOf<String>().apply {
-        repeat(readInt()) {
-            add(readString())
-        }
-    }
-}
-
-
-fun ByteBufferOutput.writeStringList(list: List<String>) {
-    writeInt(list.size)
-    for (str in list) writeString(str)
-}
-
-fun ByteBufferOutput.writeStringList(list: Set<String>) {
-    writeInt(list.size)
-    for (str in list) writeString(str)
-}
-
-fun Parcelable.marshall(): ByteArray {
-    val parcel = Parcel.obtain()
-    writeToParcel(parcel, 0)
-    val bytes = parcel.marshall()
-    parcel.recycle()
-    return bytes
-}
-
-fun ByteArray.unmarshall(): Parcel {
-    val parcel = Parcel.obtain()
-    parcel.unmarshall(this, 0, size)
-    parcel.setDataPosition(0) // This is extremely important!
-    return parcel
-}
-
-fun <T> ByteArray.unmarshall(constructor: (Parcel) -> T): T {
-    val parcel = unmarshall()
-    val result = constructor(parcel)
-    parcel.recycle()
-    return result
-}

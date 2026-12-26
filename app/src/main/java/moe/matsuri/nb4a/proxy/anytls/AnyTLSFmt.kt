@@ -1,45 +1,85 @@
 package moe.matsuri.nb4a.proxy.anytls
 
-import io.nekohasekai.sagernet.ktx.blankAsNull
+import com.google.gson.JsonParseException
+import com.google.gson.JsonParser
+import io.nekohasekai.sagernet.fmt.SING_BOX_UTLS_FINGERPRINTS
+import io.nekohasekai.sagernet.fmt.buildAnyTLSCompatibilityTLS
+import io.nekohasekai.sagernet.fmt.buildSingBoxOutboundTLS
+import io.nekohasekai.sagernet.fmt.isLinkFlagTrue
 import io.nekohasekai.sagernet.ktx.linkBuilder
 import io.nekohasekai.sagernet.ktx.toLink
 import io.nekohasekai.sagernet.ktx.urlSafe
+import io.nekohasekai.sagernet.ktx.withHttpScheme
 import moe.matsuri.nb4a.SingBoxOptions
-import moe.matsuri.nb4a.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-fun buildSingBoxOutboundAnyTLSBean(bean: AnyTLSBean): SingBoxOptions.Outbound_AnyTLSOptions {
-    return SingBoxOptions.Outbound_AnyTLSOptions().apply {
-        type = "anytls"
-        server = bean.serverAddress
-        server_port = bean.serverPort
-        password = bean.password
+// 私有兼容出站的类型名，必须与 libcore/anytlscompat/boxadapter/outbound.go 的 boxadapter.Type 相同
+const val ANYTLS_COMPAT_OUTBOUND_TYPE = "neko-anytls"
 
-        tls = SingBoxOptions.OutboundTLSOptions().apply {
-            enabled = true
-            server_name = bean.sni.blankAsNull()
-            if (bean.allowInsecure) insecure = true
-            alpn = bean.alpn.blankAsNull()?.listByLineOrComma()
-            bean.certificates.blankAsNull()?.let {
-                certificate = it
+// 旧 sing-box 节点迁移后为信任策略。覆写继续交给原生出站，保留它完整的会话与 TLS 配置语义。
+// 新节点没有用到固定、兼容指纹或 ECH 时也可使用原生覆写；含私有字段的配置始终由兼容实现解释。
+internal fun AnyTLSBean.usesNativeAnyTLSOverrides(): Boolean {
+    if (localSocksOutboundJson || customOutboundJson.isNullOrBlank() || !certificateFingerprint.isNullOrBlank()) return false
+    val trust = certificatePolicy == AnyTLSBean.CERTIFICATE_POLICY_TRUST
+    if (!trust) {
+        if (certificatePolicy != AnyTLSBean.CERTIFICATE_POLICY_PIN || !certificates.isNullOrBlank()) return false
+        if (!utlsFingerprint.isNullOrBlank() || enableECH == true || !echConfig.isNullOrBlank()) return false
+    }
+    if (!utlsFingerprint.isNullOrBlank() && !SING_BOX_UTLS_FINGERPRINTS.accepts(utlsFingerprint)) return false
+
+    // 这里只辨认实现；JSON 错误仍在规划和 trial 的原有入口报告。
+    val json = try {
+        JsonParser.parseString(customOutboundJson)
+    } catch (_: JsonParseException) {
+        return false
+    }
+    if (!json.isJsonObject) return false
+    for ((key, value) in json.asJsonObject.entrySet()) {
+        if (key.equals("type", ignoreCase = true)) {
+            if (!value.isJsonPrimitive) return false
+            when (value.asString) {
+                ANYTLS_COMPAT_OUTBOUND_TYPE, "neko-anytls-compat-experiment" -> return false
             }
-            bean.utlsFingerprint.blankAsNull()?.let {
-                utls = SingBoxOptions.OutboundUTLSOptions().apply {
-                    enabled = true
-                    fingerprint = it
-                }
-            }
-            bean.echConfig.blankAsNull()?.let {
-                // In new version, some complex options will be deprecated, so we just do this.
-                ech = SingBoxOptions.OutboundECHOptions().apply {
-                    enabled = true
-                    config = listOf(it)
+        }
+        if (!key.equals("tls", ignoreCase = true) || !value.isJsonObject) continue
+        for ((field, setting) in value.asJsonObject.entrySet()) {
+            when (field.trim('+').lowercase()) {
+                "certificate_policy", "certificate_fingerprint" -> return false
+                "certificate", "ech" -> if (!trust) return false
+                "utls" -> {
+                    if (!trust) return false
+                    if (!setting.isJsonObject) continue
+                    val utls = setting.asJsonObject
+                    val enabled = utls["enabled"]?.takeIf { it.isJsonPrimitive }?.asBoolean ?: !utlsFingerprint.isNullOrBlank()
+                    val fp = utls["fingerprint"]?.takeIf { it.isJsonPrimitive }?.asString
+                    if (enabled && !fp.isNullOrBlank() && !SING_BOX_UTLS_FINGERPRINTS.accepts(fp)) return false
                 }
             }
         }
     }
+    return true
 }
 
+fun buildSingBoxOutboundAnyTLSBean(bean: AnyTLSBean, globalAllowInsecure: Boolean): SingBoxOptions.Outbound_AnyTLSOptions {
+    val native = bean.usesNativeAnyTLSOverrides()
+    return SingBoxOptions.Outbound_AnyTLSOptions().apply {
+        type = if (native) "anytls" else ANYTLS_COMPAT_OUTBOUND_TYPE
+        server = bean.serverAddress
+        server_port = bean.serverPort
+        password = bean.password
+
+        tls = if (native) {
+            buildSingBoxOutboundTLS(bean, globalAllowInsecure)
+        } else {
+            buildAnyTLSCompatibilityTLS(bean, globalAllowInsecure)
+        }
+    }
+}
+
+internal fun AnyTLSBean.hasLocalSocksOverride() = localSocksOutboundJson && !customOutboundJson.isNullOrBlank()
+
+// 只由 standardLink 在 hasStandardLink 为真时调用：信任策略、本地 SOCKS 覆写和带区域 IPv6
+// 专属链接都无法表达，已在那里改走通用链接
 fun AnyTLSBean.toUri(): String {
     val builder = linkBuilder()
         .host(serverAddress)
@@ -57,14 +97,27 @@ fun AnyTLSBean.toUri(): String {
     if (!utlsFingerprint.isNullOrBlank()) {
         builder.addQueryParameter("fp", utlsFingerprint)
     }
+    if (!alpn.isNullOrBlank()) {
+        builder.addQueryParameter("alpn", alpn.replace("\n", ","))
+    }
+    if (!certificates.isNullOrBlank()) {
+        builder.addQueryParameter("cert", certificates)
+    }
+    if (!certificateFingerprint.isNullOrBlank()) {
+        builder.addQueryParameter("certfp", certificateFingerprint)
+    }
+    if (!echConfig.isNullOrBlank()) {
+        builder.addQueryParameter("ech", echConfig)
+    } else if (enableECH) {
+        builder.addQueryParameter("ech", "1")
+    }
     return builder.toLink("anytls")
 }
 
 fun parseAnytls(url: String): AnyTLSBean {
     // https://github.com/anytls/anytls-go/blob/main/docs/uri_scheme.md
-    val link = url.replace("anytls://", "https://").toHttpUrlOrNull() ?: error(
-        "invalid anytls link $url"
-    )
+    // 报错不带原链接：userinfo 里是密码
+    val link = url.withHttpScheme().toHttpUrlOrNull() ?: error("invalid anytls link")
     return AnyTLSBean().apply {
         serverAddress = link.host
         serverPort = link.port
@@ -72,10 +125,23 @@ fun parseAnytls(url: String): AnyTLSBean {
         password = link.username
         sni = link.queryParameter("sni") ?: ""
         link.queryParameter("insecure")?.also {
-            allowInsecure = it == "1" || it == "true"
+            allowInsecure = it.isLinkFlagTrue()
         }
         link.queryParameter("fp")?.let {
             utlsFingerprint = it
+        }
+        link.queryParameter("alpn")?.let {
+            alpn = it
+        }
+        link.queryParameter("cert")?.let {
+            certificates = it
+        }
+        (link.queryParameter("certfp") ?: link.queryParameter("certificateFingerprint"))?.let {
+            certificateFingerprint = it
+        }
+        (link.queryParameter("ech") ?: link.queryParameter("echConfig"))?.let {
+            // "1" 只表示启用；当配置存下会让节点被核心拒绝
+            if (it == "1") enableECH = true else echConfig = it
         }
     }
 }

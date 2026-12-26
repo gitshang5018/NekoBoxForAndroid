@@ -1,16 +1,13 @@
 package io.nekohasekai.sagernet.fmt.internal;
 
-import androidx.annotation.NonNull;
 
 import com.esotericsoftware.kryo.io.ByteBufferInput;
 import com.esotericsoftware.kryo.io.ByteBufferOutput;
 
-import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import io.nekohasekai.sagernet.fmt.KryoConverters;
 import moe.matsuri.nb4a.utils.JavaUtil;
 
 public class ChainBean extends InternalBean {
@@ -29,7 +26,6 @@ public class ChainBean extends InternalBean {
     @Override
     public void initializeDefaultValues() {
         super.initializeDefaultValues();
-        if (name == null) name = "";
 
         if (proxies == null) {
             proxies = new ArrayList<>();
@@ -53,28 +49,13 @@ public class ChainBean extends InternalBean {
             input.readInt();
         }
         int length = input.readInt();
+        if (length < 0 || length > (input.limit() - input.position()) / Long.BYTES) {
+            throw new com.esotericsoftware.kryo.KryoException("Invalid chain length");
+        }
         proxies = new ArrayList<>();
         for (int i = 0; i < length; i++) {
             proxies.add(input.readLong());
         }
     }
 
-    @NotNull
-    @Override
-    public ChainBean clone() {
-        return KryoConverters.deserialize(new ChainBean(), KryoConverters.serialize(this));
-    }
-
-    public static final Creator<ChainBean> CREATOR = new CREATOR<ChainBean>() {
-        @NonNull
-        @Override
-        public ChainBean newInstance() {
-            return new ChainBean();
-        }
-
-        @Override
-        public ChainBean[] newArray(int size) {
-            return new ChainBean[size];
-        }
-    };
 }

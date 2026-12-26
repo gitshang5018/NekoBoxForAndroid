@@ -1,0 +1,731 @@
+package io.nekohasekai.sagernet.fmt
+
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_ANYTLS
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_CHAIN
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_CONFIG
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_HTTP
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_HYSTERIA
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_MIERU
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_NAIVE
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_NEKO
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_SHADOWTLS
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_SOCKS
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_SS
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_SSH
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TROJAN
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TROJAN_GO
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TUIC
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_VMESS
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_WG
+import io.nekohasekai.sagernet.fmt.http.HttpBean
+import io.nekohasekai.sagernet.fmt.http.toUri
+import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
+import io.nekohasekai.sagernet.fmt.hysteria.buildHysteria1Config
+import io.nekohasekai.sagernet.fmt.hysteria.buildSingBoxOutboundHysteriaBean
+import io.nekohasekai.sagernet.fmt.hysteria.canUseSingBox
+import io.nekohasekai.sagernet.fmt.hysteria.getFirstPort
+import io.nekohasekai.sagernet.fmt.hysteria.parseHysteriaPorts
+import io.nekohasekai.sagernet.fmt.hysteria.toUri
+import io.nekohasekai.sagernet.fmt.internal.ChainBean
+import io.nekohasekai.sagernet.fmt.mieru.MieruBean
+import io.nekohasekai.sagernet.fmt.mieru.buildMieruConfig
+import io.nekohasekai.sagernet.fmt.naive.NaiveBean
+import io.nekohasekai.sagernet.fmt.naive.buildNaiveConfig
+import io.nekohasekai.sagernet.fmt.naive.toUri
+import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
+import io.nekohasekai.sagernet.fmt.shadowsocks.buildSingBoxOutboundShadowsocksBean
+import io.nekohasekai.sagernet.fmt.shadowsocks.toUri
+import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
+import io.nekohasekai.sagernet.fmt.socks.buildSingBoxOutboundSocksBean
+import io.nekohasekai.sagernet.fmt.socks.toUri
+import io.nekohasekai.sagernet.fmt.ssh.SSHBean
+import io.nekohasekai.sagernet.fmt.ssh.buildSingBoxOutboundSSHBean
+import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
+import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
+import io.nekohasekai.sagernet.fmt.trojan_go.buildTrojanGoConfig
+import io.nekohasekai.sagernet.fmt.trojan_go.toUri
+import io.nekohasekai.sagernet.fmt.tuic.TuicBean
+import io.nekohasekai.sagernet.fmt.tuic.buildSingBoxOutboundTuicBean
+import io.nekohasekai.sagernet.fmt.tuic.toUri
+import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
+import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.buildSingBoxOutboundStandardV2RayBean
+import io.nekohasekai.sagernet.fmt.v2ray.buildXrayConfig
+import io.nekohasekai.sagernet.fmt.v2ray.buildXrayOutbound
+import io.nekohasekai.sagernet.fmt.v2ray.effectiveUtlsFingerprint
+import io.nekohasekai.sagernet.fmt.v2ray.hasV2RayTransport
+import io.nekohasekai.sagernet.fmt.v2ray.isTLS
+import io.nekohasekai.sagernet.fmt.v2ray.isXhttp
+import io.nekohasekai.sagernet.fmt.v2ray.muxProtocolName
+import io.nekohasekai.sagernet.fmt.v2ray.requireXhttpParams
+import io.nekohasekai.sagernet.fmt.v2ray.v2rayTransportOrNull
+import io.nekohasekai.sagernet.fmt.v2ray.toUriVMessVLESSTrojan
+import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
+import io.nekohasekai.sagernet.fmt.wireguard.buildSingBoxEndpointWireGuardBean
+import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.isScopedIpv6Address
+import moe.matsuri.nb4a.SingBoxOptions.CustomSingBoxOption
+import moe.matsuri.nb4a.SingBoxOptions.MultiplexOptions
+import moe.matsuri.nb4a.SingBoxOptions.SingBoxOption
+import moe.matsuri.nb4a.proxy.anytls.hasLocalSocksOverride
+import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
+import moe.matsuri.nb4a.proxy.anytls.buildSingBoxOutboundAnyTLSBean
+import moe.matsuri.nb4a.proxy.anytls.toUri
+import moe.matsuri.nb4a.proxy.config.ConfigBean
+import moe.matsuri.nb4a.proxy.neko.NekoBean
+import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSBean
+import moe.matsuri.nb4a.proxy.shadowtls.buildSingBoxOutboundShadowTLSBean
+import java.io.File
+
+// 按协议的集中分派：ProxyEntity.TYPE_* 上的 when (type) 与按 bean 类的 when (bean)（原来散在 ProxyEntity /
+// ConfigBuilder / Protocols）都在这个文件。例外有两类：编辑器映射在 ui/profile/SettingIntents.kt（fmt 不依赖 ui）；
+// 旧数据的一次性升级（LegacyCoreSelection、LegacyProfileUpgrade、LegacyRowMigration）只管 K1 之前已有的协议。
+// 新增协议时，分派表除了本文件还要登记：SettingIntents 的编辑器、ConfigurationFragment 的「新建节点」菜单表
+// （与菜单资源）、TypeMap 的通用链接类型名；分享链接的解析与导出按协议各自实现。
+// 各表是从原调用处原样搬来的，缺分支默认是有意的，没有证据不要顺手补全。
+
+// type -> bean 字段，从 kryo 字节反序列化。分享链接与备份记录走这里，
+// 严格解析：字节损坏直接抛异常，不导入半截 bean（Room 列转换器仍是宽松的）。
+// 未知类型刻意忽略，没有 else 分支
+fun ProxyEntity.putByteArray(byteArray: ByteArray) {
+    fun <T : Serializable> load(bean: T): T? =
+        if (byteArray.isEmpty()) null else KryoConverters.deserialize(bean, byteArray)
+    when (type) {
+        TYPE_SOCKS -> socksBean = load(SOCKSBean())
+        TYPE_HTTP -> httpBean = load(HttpBean())
+        TYPE_SS -> ssBean = load(ShadowsocksBean())
+        TYPE_VMESS -> vmessBean = load(VMessBean())
+        TYPE_TROJAN -> trojanBean = load(TrojanBean())
+        TYPE_TROJAN_GO -> trojanGoBean = load(TrojanGoBean())
+        TYPE_MIERU -> mieruBean = load(MieruBean())
+        TYPE_NAIVE -> naiveBean = load(NaiveBean())
+        TYPE_HYSTERIA -> hysteriaBean = load(HysteriaBean())
+        TYPE_SSH -> sshBean = load(SSHBean())
+        TYPE_WG -> wgBean = load(WireGuardBean())
+        TYPE_TUIC -> tuicBean = load(TuicBean())
+        TYPE_SHADOWTLS -> shadowTLSBean = load(ShadowTLSBean())
+        TYPE_ANYTLS -> anyTLSBean = load(AnyTLSBean())
+        TYPE_CHAIN -> chainBean = load(ChainBean())
+        TYPE_NEKO -> nekoBean = load(NekoBean())
+        TYPE_CONFIG -> configBean = load(ConfigBean())
+    }
+}
+
+// type -> 协议显示名。bean 字段为 null（损坏数据）时退化为通用名而不是抛 NPE：
+// requireBean() 的错误消息靠它定位类型
+fun ProxyEntity.displayType(): String = when (type) {
+    TYPE_SOCKS -> socksBean?.protocolName() ?: "SOCKS"
+    TYPE_HTTP -> if (httpBean?.isTLS() == true) "HTTPS" else "HTTP"
+    TYPE_SS -> "Shadowsocks"
+    TYPE_VMESS -> if (vmessBean?.isVLESS == true) "VLESS" else "VMess"
+    TYPE_TROJAN -> "Trojan"
+    TYPE_TROJAN_GO -> "Trojan-Go"
+    TYPE_MIERU -> "Mieru"
+    TYPE_NAIVE -> "Naïve"
+    TYPE_HYSTERIA -> hysteriaBean?.let { "Hysteria" + it.protocolVersion } ?: "Hysteria"
+    TYPE_SSH -> "SSH"
+    TYPE_WG -> "WireGuard"
+    TYPE_TUIC -> "TUIC"
+    TYPE_SHADOWTLS -> "ShadowTLS"
+    TYPE_ANYTLS -> "AnyTLS"
+    TYPE_CHAIN -> ProxyEntity.chainName
+    TYPE_NEKO -> nekoBean?.displayType() ?: "Neko"
+    TYPE_CONFIG -> configBean?.displayType() ?: "Custom"
+    else -> "Undefined type $type"
+}
+
+// type -> held bean field, null when the field was never filled
+// (was the when in ProxyEntity.requireBean)
+fun ProxyEntity.beanForType(): AbstractBean? = when (type) {
+    TYPE_SOCKS -> socksBean
+    TYPE_HTTP -> httpBean
+    TYPE_SS -> ssBean
+    TYPE_VMESS -> vmessBean
+    TYPE_TROJAN -> trojanBean
+    TYPE_TROJAN_GO -> trojanGoBean
+    TYPE_MIERU -> mieruBean
+    TYPE_NAIVE -> naiveBean
+    TYPE_HYSTERIA -> hysteriaBean
+    TYPE_SSH -> sshBean
+    TYPE_WG -> wgBean
+    TYPE_TUIC -> tuicBean
+    TYPE_SHADOWTLS -> shadowTLSBean
+    TYPE_ANYTLS -> anyTLSBean
+    TYPE_CHAIN -> chainBean
+    TYPE_NEKO -> nekoBean
+    TYPE_CONFIG -> configBean
+    else -> error("Undefined type $type")
+}
+
+// type -> 该协议是否有分享链接
+fun ProxyEntity.haveLink(): Boolean {
+    return when (type) {
+        TYPE_CHAIN, TYPE_NEKO -> false
+        else -> true
+    }
+}
+
+// REALITY 真正生效且配了 mldsa65Verify。编辑器里关掉 TLS 后隐藏的 REALITY 字段仍留在 bean 里，
+// 与 buildXrayConfig 一样以 security 开关为准，残留字段不算
+fun StandardV2RayBean.realityMldsa65VerifyActive(): Boolean =
+    security == "tls" && !realityPubKey.isNullOrBlank() && !realityMldsa65Verify.isNullOrBlank()
+
+// 该节点是否跑在外部核心进程上，跟着能力表的判定（CoreSelection.kt）走；构建的规划每跳只算一次判定，见 HopCoreChoice：
+// - 匹配能力表的协议（VMess / VLESS / Trojan，以及固定 sing-box 的 AnyTLS）：选中 Xray 为真，选中 sing-box 为假；
+// - 不能选核的协议：承载方式沿用现状，插件协议与 Neko 为真，hysteria 看 sing-box 能不能承载，其余为假；
+// - 被拒绝的节点为假：拒绝由 requireBuildableHop（ChainPlan.kt）报出，在那之前的整链检查不把它算作外核节点。
+fun ProxyEntity.needExternal(decision: CoreDecision): Boolean =
+    when (decision) {
+        is CoreDecision.Selected -> decision.core != DialCore.SING_BOX
+        CoreDecision.Fixed -> when (type) {
+            TYPE_TROJAN_GO, TYPE_MIERU, TYPE_NAIVE, TYPE_NEKO -> true
+            TYPE_HYSTERIA -> !hysteriaBean!!.canUseSingBox()
+            else -> false
+        }
+
+        is CoreDecision.Rejected -> false
+    }
+
+// type -> sing-box 多路复用选项，不支持 mux 的协议与没开 mux 时为 null
+fun ProxyEntity.singMux(): MultiplexOptions? {
+    return when (type) {
+        // VMess / VLESS / Trojan 共用 StandardV2RayBean 的 mux 字段。没开 mux 时不构造选项：关着 mux 的节点
+        // muxType 可以是任何值（包括只有 Xray 才有的 Mux.Cool），不该走到 muxProtocolName。
+        // vision 流控不支持 mux：vendored sing-box 开了 multiplex 时会悄悄清掉 flow（Xray 一侧在 XrayConfig 里拦），
+        // 只有 VLESS 带 flow，对 Trojan 这条判断不起作用
+        TYPE_VMESS, TYPE_TROJAN -> (requireBean() as StandardV2RayBean).let { bean ->
+            if (bean.enableMux != true || bean.isVisionFlow) null else MultiplexOptions().apply {
+                enabled = true
+                padding = bean.muxPadding
+                max_streams = bean.muxConcurrency
+                protocol = muxProtocolName(bean.muxType)
+            }
+        }
+
+        else -> null
+    }
+}
+
+// bean 类 -> type 常量并写入对应 bean 字段；先清空所有 bean 字段再设置
+fun ProxyEntity.putBean(bean: AbstractBean): ProxyEntity {
+    socksBean = null
+    httpBean = null
+    ssBean = null
+    vmessBean = null
+    trojanBean = null
+    trojanGoBean = null
+    mieruBean = null
+    naiveBean = null
+    hysteriaBean = null
+    sshBean = null
+    wgBean = null
+    tuicBean = null
+    shadowTLSBean = null
+    anyTLSBean = null
+    chainBean = null
+    configBean = null
+    nekoBean = null
+
+    when (bean) {
+        is SOCKSBean -> {
+            type = TYPE_SOCKS
+            socksBean = bean
+        }
+
+        is HttpBean -> {
+            type = TYPE_HTTP
+            httpBean = bean
+        }
+
+        is ShadowsocksBean -> {
+            type = TYPE_SS
+            ssBean = bean
+        }
+
+        is VMessBean -> {
+            type = TYPE_VMESS
+            vmessBean = bean
+        }
+
+        is TrojanBean -> {
+            type = TYPE_TROJAN
+            trojanBean = bean
+        }
+
+        is TrojanGoBean -> {
+            type = TYPE_TROJAN_GO
+            trojanGoBean = bean
+        }
+
+        is MieruBean -> {
+            type = TYPE_MIERU
+            mieruBean = bean
+        }
+
+        is NaiveBean -> {
+            type = TYPE_NAIVE
+            naiveBean = bean
+        }
+
+        is HysteriaBean -> {
+            type = TYPE_HYSTERIA
+            hysteriaBean = bean
+        }
+
+        is SSHBean -> {
+            type = TYPE_SSH
+            sshBean = bean
+        }
+
+        is WireGuardBean -> {
+            type = TYPE_WG
+            wgBean = bean
+        }
+
+        is TuicBean -> {
+            type = TYPE_TUIC
+            tuicBean = bean
+        }
+
+        is ShadowTLSBean -> {
+            type = TYPE_SHADOWTLS
+            shadowTLSBean = bean
+        }
+
+        is AnyTLSBean -> {
+            type = TYPE_ANYTLS
+            anyTLSBean = bean
+        }
+
+        is ChainBean -> {
+            type = TYPE_CHAIN
+            chainBean = bean
+        }
+
+        is NekoBean -> {
+            type = TYPE_NEKO
+            nekoBean = bean
+        }
+
+        is ConfigBean -> {
+            type = TYPE_CONFIG
+            configBean = bean
+        }
+
+        else -> error("Undefined type $type")
+    }
+    return this
+}
+
+// bean 类 -> 内部核心承载的协议的 sing-box 出站 / 端点（原为 ConfigBuilder.buildChain 里的 when）。
+// globalAllowInsecure 是全局「允许不安全」，带 TLS 的出站用它
+fun buildSingBoxOutbound(bean: AbstractBean, globalAllowInsecure: Boolean): SingBoxOption = when (bean) {
+    is ConfigBean -> CustomSingBoxOption(bean.config)
+
+    is ShadowTLSBean -> // before StandardV2RayBean
+        buildSingBoxOutboundShadowTLSBean(bean, globalAllowInsecure)
+
+    is StandardV2RayBean -> // http/trojan/vmess/vless
+        buildSingBoxOutboundStandardV2RayBean(bean, globalAllowInsecure)
+
+    is HysteriaBean ->
+        buildSingBoxOutboundHysteriaBean(bean, globalAllowInsecure)
+
+    is TuicBean ->
+        buildSingBoxOutboundTuicBean(bean, globalAllowInsecure)
+
+    is SOCKSBean ->
+        buildSingBoxOutboundSocksBean(bean)
+
+    is ShadowsocksBean ->
+        buildSingBoxOutboundShadowsocksBean(bean)
+
+    is WireGuardBean ->
+        buildSingBoxEndpointWireGuardBean(bean)
+
+    is SSHBean ->
+        buildSingBoxOutboundSSHBean(bean)
+
+    is AnyTLSBean ->
+        buildSingBoxOutboundAnyTLSBean(bean, globalAllowInsecure)
+
+    else -> throw IllegalStateException("can't reach")
+}
+
+// HysteriaBean 的真实端口在 serverPorts 里，serverPort 是过时的默认值
+// （planHop 建外核映射 HopMapping 时用）
+fun effectiveServerPort(bean: AbstractBean): Int = when (bean) {
+    is HysteriaBean -> getFirstPort(bean.serverPorts)
+    else -> bean.serverPort
+}
+
+// 订阅 / 分享入口的统一端点校验。必须跑在 initializeDefaultValues() 之前：
+// 它会把缺失的 address/port 填成 127.0.0.1:1080，之后缺失就验不出来了。
+// hysteria 的端口在 serverPorts（支持端口跳跃），单独验；ConfigBean 的
+// 端点写在 config JSON 里，bean 的 address/port 字段无意义，豁免
+fun AbstractBean.requireValidEndpoint() {
+    endpointProblem()?.let { error(it.text) }
+}
+
+enum class EndpointProblem(val text: String) {
+    MISSING_SERVER("missing server"),
+    MISSING_PORT("missing port"),
+    INVALID_PORT("invalid port"),
+}
+
+// 端点哪里不对，有效时为 null。requireValidEndpoint 与 Clash 导入（要封闭集合里的原因）共用这一套判断
+fun AbstractBean.endpointProblem(): EndpointProblem? {
+    if (this is ConfigBean) return null
+    if (serverAddress.isNullOrBlank()) return EndpointProblem.MISSING_SERVER
+    if (this is HysteriaBean) {
+        val ports = serverPorts ?: return EndpointProblem.MISSING_PORT
+        return if (runCatching { parseHysteriaPorts(ports) }.isSuccess) null else EndpointProblem.INVALID_PORT
+    }
+    val port = serverPort ?: return EndpointProblem.MISSING_PORT
+    return if (port in 1..65535) null else EndpointProblem.INVALID_PORT
+}
+
+// 各订阅入口共用的「坏节点丢弃，不拖垮整批」过滤，同样必须早于
+// initializeDefaultValues
+fun List<AbstractBean>.filterValidEndpoint(): List<AbstractBean> = filter { bean ->
+    runCatching { bean.requireValidEndpoint() }
+        .onFailure { Logs.w("Subscription entry rejected: ${it.javaClass.simpleName}") }
+        .isSuccess
+}
+
+// VMess 的 v2rayN 链接把地址存在 JSON 里；其余专属链接的 URL 主机无法表示接口标识。
+private fun AbstractBean.needsScopedAddressLink() =
+    serverAddress?.isScopedIpv6Address() == true && !(this is VMessBean && !isVLESS)
+
+fun hasStandardLink(bean: AbstractBean): Boolean = !bean.needsScopedAddressLink() && when (bean) {
+    is AnyTLSBean -> bean.certificatePolicy == AnyTLSBean.CERTIFICATE_POLICY_PIN && !bean.hasLocalSocksOverride()
+    is ShadowsocksBean -> bean.sUoTVersion != 1
+    is MieruBean -> false
+    is SSHBean -> false
+    is WireGuardBean -> false
+    is ShadowTLSBean -> false
+    is NekoBean -> false
+    is ConfigBean -> false
+    else -> true
+}
+
+// 分享前的检查，专属链接与通用链接共用，规则与导入相同：导回来会被拒的节点直接报错，
+// 不导出一条看似正常的链接。
+// - 端点无效（入口加固前导入、从备份恢复的坏数据）：同 parseProxies 的 filterValidEndpoint，报错带节点名，
+//   分享入口直接拿它提示用户
+// - VMess / VLESS / Trojan 的 XHTTP 参数残缺或 extra 不合格：同 sn:// 导入（universalBean）的
+//   requireXhttpComplete 与 canonicalizeXhttp
+fun AbstractBean.requireShareable() {
+    try {
+        requireValidEndpoint()
+    } catch (e: Exception) {
+        throw IllegalArgumentException(app.getString(R.string.share_invalid_endpoint, displayName()), e)
+    }
+    if (this is StandardV2RayBean && hasV2RayTransport() && isXhttp()) requireXhttpParams()
+}
+
+// 单个节点的「通用链接」菜单：与专属链接经过同一个分享检查
+fun universalShareLink(bean: AbstractBean): String {
+    bean.requireShareable()
+    return bean.toUniversalLink()
+}
+
+// bean class -> standard share link, the universal link for the rest
+// (was ProxyEntity.toStdLink)
+fun standardLink(bean: AbstractBean): String {
+    bean.requireShareable()
+    // AnyTLS 证书策略未定（旧数据没迁移）时任何格式都会被按某种策略解释，专属链接直接报错；
+    // 通用链接菜单照旧导出原值，导入时按旧规则迁移
+    if (bean is AnyTLSBean) {
+        require(bean.certificatePolicy == AnyTLSBean.CERTIFICATE_POLICY_PIN ||
+            bean.certificatePolicy == AnyTLSBean.CERTIFICATE_POLICY_TRUST) { "unresolved AnyTLS certificate policy" }
+    }
+    if (!hasStandardLink(bean)) return bean.toUniversalLink()
+    return when (bean) {
+        is SOCKSBean -> bean.toUri()
+        is HttpBean -> bean.toUri()
+        is ShadowsocksBean -> bean.toUri()
+        is VMessBean -> bean.toUriVMessVLESSTrojan(false)
+        is TrojanBean -> bean.toUriVMessVLESSTrojan(true)
+        is TrojanGoBean -> bean.toUri()
+        is NaiveBean -> bean.toUri()
+        is HysteriaBean -> bean.toUri()
+        is TuicBean -> bean.toUri()
+        is AnyTLSBean -> bean.toUri()
+        else -> bean.toUniversalLink()
+    }
+}
+
+// bean class -> sing-box udp_over_tcp for the outbound (was a reflective
+// "sUoT" field lookup in ConfigBuilder.buildChain)
+fun udpOverTcp(bean: AbstractBean): Boolean = when (bean) {
+    is ShadowsocksBean -> bean.sUoT == true
+    is SOCKSBean -> bean.sUoT == true
+    is NaiveBean -> bean.sUoT == true
+    else -> false
+}
+
+// sing-box 出站的 udp_over_tcp 值。默认版本（2）写 true，与加版本字段之前的输出逐字节相同；
+// 只有 Shadowsocks 节点指定了版本 1 才写成带版本的对象
+fun udpOverTcpOption(bean: AbstractBean): Any =
+    if (bean is ShadowsocksBean && bean.sUoTVersion == 1) linkedMapOf("enabled" to true, "version" to 1) else true
+
+// bean class -> whether GroupUpdater may replace serverAddress with a resolved
+// IP (was the when in GroupUpdater.resolveAddresses)
+fun supportsAddressRewrite(bean: AbstractBean): Boolean = when (bean) {
+    is NaiveBean -> false // SNI rewrite unsupported
+    else -> true
+}
+
+// bean class -> keep the TLS SNI on the hostname before serverAddress is
+// rewritten to an IP (was the when in GroupUpdater.rewriteAddress). http,
+// trojan, vmess/vless and shadowtls all go through the StandardV2RayBean
+// branch, gated on TLS being enabled.
+fun fillSniFromServerAddress(bean: AbstractBean) {
+    when (bean) {
+        is StandardV2RayBean -> if (bean.isTLS() && bean.sni.isBlank()) bean.sni = bean.serverAddress
+        is TrojanGoBean -> if (bean.sni.isBlank()) bean.sni = bean.serverAddress
+        is HysteriaBean -> if (bean.sni.isBlank()) bean.sni = bean.serverAddress
+        is TuicBean -> if (bean.sni.isNullOrBlank()) bean.sni = bean.serverAddress
+        is AnyTLSBean -> if (bean.sni.isNullOrBlank()) bean.sni = bean.serverAddress
+    }
+}
+
+// 强制解析把 serverAddress 改成 IP 之前调用：把空着的传输 Host 补成原来的域名。各核心在 Host 为空时都会退到服务器地址，
+// 改写后就成了 IP（sing-box v1.14.7 transport/v2raywebsocket/client.go 有 TLS 也取服务器地址并带端口，
+// v2rayhttpupgrade/client.go 没有 TLS 时取服务器地址；Xray v26.11.9 的 ws / httpupgrade / xhttp 没有 TLS 时取拨号地址；
+// trojan-go v0.10.6 的 websocket 取 remote_addr），前面有 CDN、按 Host 分流的反代或服务端设了 host 校验时请求会被拒。
+// 只补这几种传输：http（tcp 伪 HTTP 头 / h2）没写 Host 时两个核心都不取服务器地址，补了反而改变行为
+fun fillHostFromServerAddress(bean: AbstractBean) {
+    when (bean) {
+        is StandardV2RayBean -> if (v2rayTransportOrNull(bean.type) in HOST_FROM_SERVER_TRANSPORTS && bean.host.isNullOrBlank()) {
+            bean.host = bean.serverAddress
+        }
+        is TrojanGoBean -> if (bean.type == "ws" && bean.host.isNullOrBlank()) bean.host = bean.serverAddress
+    }
+}
+
+private val HOST_FROM_SERVER_TRANSPORTS = setOf("ws", "httpupgrade", "xhttp")
+
+// bean class -> TLS settings for buildSingBoxOutboundTLS, null when the
+// protocol (or this profile's security setting) has no TLS
+fun tlsFields(bean: AbstractBean): TlsFields? = when (bean) {
+    is StandardV2RayBean -> if (!bean.isTLS()) null else TlsFields(
+        sni = bean.sni,
+        alpn = bean.alpn,
+        certificate = bean.certificates,
+        allowInsecure = bean.allowInsecure,
+        certificateFingerprint = bean.certificateFingerprint,
+        utlsFingerprint = bean.effectiveUtlsFingerprint(),
+        enableECH = bean.enableECH == true,
+        echConfig = bean.echConfig,
+        realityPublicKey = bean.realityPubKey,
+        realityShortId = bean.realityShortId,
+    )
+
+    is HysteriaBean -> TlsFields(
+        sni = bean.sni,
+        alpn = bean.alpn,
+        certificate = bean.caText,
+        allowInsecure = bean.allowInsecure,
+        certificateFingerprint = bean.certificateFingerprint,
+    )
+
+    is TuicBean -> TlsFields(
+        sni = bean.sni,
+        alpn = bean.alpn,
+        certificate = bean.caText,
+        allowInsecure = bean.allowInsecure,
+        certificateFingerprint = bean.certificateFingerprint,
+    )
+
+    is AnyTLSBean -> TlsFields(
+        sni = bean.sni,
+        alpn = bean.alpn,
+        certificate = bean.certificates,
+        allowInsecure = bean.allowInsecure,
+        certificateFingerprint = bean.certificateFingerprint,
+        utlsFingerprint = bean.utlsFingerprint,
+        // a pinned config enables ECH on its own (mihomo parity)
+        enableECH = bean.enableECH == true || !bean.echConfig.isNullOrBlank(),
+        echConfig = bean.echConfig,
+    )
+
+    else -> null
+}
+
+// 由插件二进制承载的节点的外核：用哪个插件、跳实例怎样写进配置、怎样启动（外核运行计划见
+// ExternalRunPlan.kt，按 ExternalRunPlan.assemble 组装）。没有条目的节点（NekoBean）由调用方跳过，与以前一致。
+// 设置经 settings 传入，没有默认值：生产上是构建时采集的那份（ConfigBuildResult.externalCoreSettings），测试传固定值
+sealed class ExternalCore(
+    val pluginId: String,
+    // 启动命令；writeCacheFile(prefix, ext, content) 落盘配置及进程要读的其它文件
+    val launch: (
+        pluginPath: String,
+        config: String,
+        writeCacheFile: (String, String, String) -> File,
+        settings: ExternalCoreSettings,
+    ) -> ExternalCoreLaunch,
+    // 启动前校验入口（见 ExternalCoreStartup.kt），只有 Xray 有。只在用的是 APK 内置的二进制时生效：
+    // 内置的才核实过校验入口、报错格式与就绪时的 SOCKS5 握手，外部插件 app 提供的同名核心照旧不校验
+    val check: ExternalCoreCheck? = null,
+    // 本机 socks 入站是否要求用户名 / 密码认证（LocalSocksAuth）。构建（sing-box 的 socks 出站带不带凭据）与
+    // 运行计划（跳实例有没有凭据）都只看这项声明。只有核实过的核心声明为真，其配置生成器拿不到凭据时直接报错
+    val inboundAuth: Boolean = false,
+    // 不映射、自己拨服务器时，配置生成器把构建给的 DNS（ExternalServerResolver，sing-box 的本机 DNS 入站）写进配置，
+    // 用它解析服务器域名。构建（分不分 DNS 入站的端口）与运行计划（跳实例能不能带解析服务器）都只看这项声明
+    val acceptsServerResolver: Boolean = false,
+    // 作为链上最先拨号的一跳时可以不经 sing-box 的映射入站、自己拨服务器：二进制自带 protect。只认 Matsuri exe
+    // 提供的（没装外部插件 app 时用内置的也算），装的是别的外部插件 app 时规划报不受支持（见 ChainPlan.skipsMappingWhenFirst）
+    val protectsWhenFirst: Boolean = false,
+) {
+    // 合并核心：同一个计划里这个插件的全部跳实例共用一份配置、一个进程
+    val merged get() = this is Merged
+
+    // Xray：先逐个跳实例生成出站，再把一组合成一份配置，标识在合成时写入
+    class Merged(
+        pluginId: String,
+        val entry: (hop: ExternalHop, settings: ExternalCoreSettings) -> Map<String, Any?>,
+        // entries 与 hops 一一对应
+        val config: (
+            hops: List<ExternalHop>,
+            entries: List<Map<String, Any?>>,
+            settings: ExternalCoreSettings,
+        ) -> String,
+        launch: (String, String, (String, String, String) -> File, ExternalCoreSettings) -> ExternalCoreLaunch,
+        check: ExternalCoreCheck,
+        inboundAuth: Boolean,
+    ) : ExternalCore(pluginId, launch, check, inboundAuth)
+
+    // 要装插件 app 的核心：每个跳实例一份配置、一个进程，配置与未加入站认证时相同。入站认证能力没有核实过，不声明。
+    // 配置只取跳实例的本机端口、拨号目标与解析服务器（及它自己的 bean）
+    class PerHop(
+        pluginId: String,
+        // cacheFile(prefix, ext) 分配配置可能引用的临时文件（hysteria 的 CA）
+        val config: (
+            hop: ExternalHop,
+            cacheFile: (String, String) -> File,
+            settings: ExternalCoreSettings,
+        ) -> String,
+        launch: (String, String, (String, String, String) -> File, ExternalCoreSettings) -> ExternalCoreLaunch,
+        acceptsServerResolver: Boolean = false,
+        protectsWhenFirst: Boolean = false,
+    ) : ExternalCore(
+        pluginId, launch, acceptsServerResolver = acceptsServerResolver, protectsWhenFirst = protectsWhenFirst,
+    )
+}
+
+class ExternalCoreLaunch(val commands: List<String>, val env: Map<String, String> = emptyMap())
+
+fun externalCore(bean: AbstractBean): ExternalCore? = when (bean) {
+    is TrojanGoBean -> ExternalCore.PerHop(
+        "trojan-go-plugin",
+        config = { hop, _, settings -> bean.buildTrojanGoConfig(hop.localPort, hop.target, settings) },
+        launch = { pluginPath, config, writeCacheFile, _ ->
+            val configFile = writeCacheFile("trojan_go", "json", config)
+            ExternalCoreLaunch(listOf(pluginPath, "-config", configFile.absolutePath))
+        },
+    )
+
+    is MieruBean -> ExternalCore.PerHop(
+        "mieru-plugin",
+        config = { hop, _, settings -> bean.buildMieruConfig(hop.localPort, hop.target, settings) },
+        launch = { pluginPath, config, writeCacheFile, _ ->
+            val configFile = writeCacheFile("mieru", "json", config)
+            ExternalCoreLaunch(
+                listOf(pluginPath, "run"),
+                mapOf(
+                    "MIERU_CONFIG_JSON_FILE" to configFile.absolutePath,
+                    "MIERU_PROTECT_PATH" to "protect_path",
+                ),
+            )
+        },
+    )
+
+    is NaiveBean -> ExternalCore.PerHop(
+        "naive-plugin",
+        config = { hop, _, settings -> bean.buildNaiveConfig(hop.localPort, hop.target, settings) },
+        launch = { pluginPath, config, writeCacheFile, _ ->
+            val configFile = writeCacheFile("naive", "json", config)
+            val env = mutableMapOf<String, String>()
+            if (bean.certificates.isNotBlank()) {
+                env["SSL_CERT_FILE"] = writeCacheFile("naive", "crt", bean.certificates).absolutePath
+            }
+            ExternalCoreLaunch(listOf(pluginPath, configFile.absolutePath), env)
+        },
+    )
+
+    is HysteriaBean -> ExternalCore.PerHop(
+        "hysteria-plugin",
+        // 配置读全局「允许不安全」与跳实例的解析服务器，启动参数读 logLevel
+        config = { hop, cacheFile, settings ->
+            bean.buildHysteria1Config(hop.localPort, hop.target, settings, hop.serverResolver) {
+                cacheFile("hysteria", "ca")
+            }
+        },
+        launch = { pluginPath, config, writeCacheFile, settings ->
+            val configFile = writeCacheFile("hysteria", "json", config)
+            val commands = listOf(
+                pluginPath,
+                "--no-check",
+                "--config",
+                configFile.absolutePath,
+                "--log-level",
+                // 与 ConfigBuilder 的 sing-box 档位一致；关闭日志时保留 warn
+                when (settings.logLevel) {
+                    2 -> "info"
+                    3 -> "debug"
+                    4 -> "trace"
+                    else -> "warn"
+                },
+                "client"
+            )
+            if (bean.protocol == HysteriaBean.PROTOCOL_FAKETCP) {
+                // su 把 -c 后的文本交给 shell，只传一条命令并保护路径中的空格与引号。
+                val command = commands.joinToString(" ", prefix = "exec ") { "'" + it.replace("'", "'\\''") + "'" }
+                ExternalCoreLaunch(listOf("su", "-c", command))
+            } else {
+                ExternalCoreLaunch(commands)
+            }
+        },
+        // 插件是静态编译的 Go 程序，Android 上没有 /etc/resolv.conf，默认解析退到 127.0.0.1:53 / [::1]:53，
+        // 解析不了服务器域名；不映射时配置的 resolver 指向构建给的本机 DNS 入站
+        acceptsServerResolver = true,
+        protectsWhenFirst = true,
+    )
+
+    // 合并核心的 entry 用的就是这个跳实例自己的 bean（ExternalHop.core 由它的 bean 取得），
+    // config 只合成，不读 bean。这里只回答「这种 bean 走外核时用哪个外核」，走不走外核由选核判定决定
+    // （needExternal）：VMess / VLESS、Trojan 都由 Xray 承载
+    is VMessBean -> xrayCore { hop, settings ->
+        buildXrayOutbound(bean, hop.target.dialAddress(bean).orEmpty(), hop.target.dialPort(bean), settings)
+    }
+
+    is TrojanBean -> xrayCore { hop, settings ->
+        buildXrayOutbound(bean, hop.target.dialAddress(bean).orEmpty(), hop.target.dialPort(bean), settings)
+    }
+
+    else -> null
+}
+
+// Xray 的外核条目，各协议只有出站的生成不同（buildXrayOutbound 按 bean 类型重载）
+private fun xrayCore(entry: (hop: ExternalHop, settings: ExternalCoreSettings) -> Map<String, Any?>) =
+    ExternalCore.Merged(
+        "xray-plugin",
+        entry = entry,
+        config = { hops, outbounds, settings -> buildXrayConfig(hops, outbounds, settings) },
+        launch = { pluginPath, config, writeCacheFile, _ ->
+            val configFile = writeCacheFile("xray", "json", config)
+            ExternalCoreLaunch(listOf(pluginPath, "run", "-c", configFile.absolutePath))
+        },
+        // run -test 只加载配置、不监听不连接；配置有错时退出码 23
+        check = ExternalCoreCheck("Xray", { pluginPath, config, writeCacheFile ->
+            val configFile = writeCacheFile("xray", "json", config)
+            ExternalCoreLaunch(listOf(pluginPath, "run", "-test", "-c", configFile.absolutePath))
+        }, ::xrayCheckErrors),
+        // socks 入站的 auth: password（见 buildXrayConfig）
+        inboundAuth = true,
+    )

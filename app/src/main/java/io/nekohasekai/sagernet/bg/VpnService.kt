@@ -1,21 +1,23 @@
 package io.nekohasekai.sagernet.bg
 
 import android.Manifest
-import android.annotation.SuppressLint
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Network
 import android.net.ProxyInfo
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.*
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.LOCALHOST
-import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.utils.Subnet
+import java.io.IOException
 import android.net.VpnService as BaseVpnService
 
 class VpnService : BaseVpnService(),
@@ -27,34 +29,36 @@ class VpnService : BaseVpnService(),
         const val PRIVATE_VLAN4_ROUTER = "172.19.0.2"
         const val FAKEDNS_VLAN4_CLIENT = "198.18.0.0"
         const val PRIVATE_VLAN6_CLIENT = "fdfe:dcba:9876::1"
-        const val PRIVATE_VLAN6_ROUTER = "fdfe:dcba:9876::2"
+
+        // separate from ServiceNotification (1), SubscriptionUpdater (2) and
+        // ConnectionTestNotification (1001) so none of them replaces it
+        const val NOTIFICATION_ID_VPN_REQUEST = 1002
 
     }
 
+    // startVpn 在 gomobile 的 Go 线程上写入；killProcesses 在主线程、
+    // destroyRunner 在主线程与后台协程上读取并关闭
+    @Volatile
     var conn: ParcelFileDescriptor? = null
 
-    private var metered = false
-
-    override var upstreamInterfaceName: String? = null
+    // ParcelFileDescriptor.close throws IOException; don't let it escape and
+    // skip the rest of the caller's cleanup.
+    private fun ParcelFileDescriptor.closeQuietly() = try {
+        close()
+    } catch (e: IOException) {
+        Logs.w(e)
+    }
 
     override suspend fun startProcesses() {
-        DataStore.vpnService = this
+        ServiceRegistry.claimVpn(this)
         super.startProcesses() // launch proxy instance
     }
 
-    override var wakeLock: PowerManager.WakeLock? = null
-
-    @SuppressLint("WakelockTimeout")
-    override fun acquireWakeLock() {
-        wakeLock = SagerNet.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:vpn")
-            .apply { acquire() }
-    }
-
-    @Suppress("EXPERIMENTAL_API_USAGE")
-    override fun killProcesses() {
-        conn?.close()
+    // tun fd 是 VpnService 私有的运行期资源，BaseService 的两条释放路径
+    // （killProcesses / destroyRunner）都看不到它，靠这个钩子挂进去
+    override fun releaseSubclassResources() {
+        conn?.closeQuietly()
         conn = null
-        super.killProcesses()
     }
 
     override fun onBind(intent: Intent) = when (intent.action) {
@@ -63,34 +67,54 @@ class VpnService : BaseVpnService(),
     }
 
     override val data = BaseService.Data(this)
-    override val tag = "SagerNetVpnService"
+    override val service: Service get() = this
+    override val wakeLockTag = "sagernet:vpn"
     override fun createNotification(profileName: String) =
         ServiceNotification(this, profileName, "service-vpn")
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (DataStore.serviceMode == Key.MODE_VPN) {
-            if (prepare(this) != null) {
-                startActivity(
-                    Intent(
-                        this, VpnRequestActivity::class.java
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } else return super<BaseService.Interface>.onStartCommand(intent, flags, startId)
+        val vpnMode = DataStore.serviceMode == Key.MODE_VPN
+        if (vpnMode && prepare(this) == null) {
+            return super<BaseService.Interface>.onStartCommand(intent, flags, startId)
         }
-        stopRunner()
-        return Service.START_NOT_STICKY
+        // Reaching here means the VPN cannot run: permission was revoked, or the
+        // service was started while not in VPN mode (a restart racing a mode
+        // switch). Log it — this stop is silent otherwise.
+        Logs.w("VpnService cannot run (mode=${DataStore.serviceMode}), stopping")
+        val notification = if (vpnMode) {
+            // VPN permission was revoked; starting an activity from the
+            // background is silently blocked since Android 10, so ask
+            // via a notification instead.
+            NotificationCompat.Builder(this, "service-vpn-request")
+                .setContentTitle(getString(R.string.service_vpn))
+                .setContentText(getString(R.string.vpn_permission_required))
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        this,
+                        0,
+                        Intent(this, VpnRequestActivity::class.java),
+                        ServiceNotification.flags
+                    )
+                )
+                .setSmallIcon(R.drawable.ic_box)
+                .setAutoCancel(true)
+                .build()
+        } else {
+            // placeholder, removed again below
+            NotificationCompat.Builder(this, "service-vpn")
+                .setContentTitle(getString(R.string.service_vpn))
+                .setSmallIcon(R.drawable.ic_box)
+                .build()
+        }
+        // 授权请求在本服务停止后仍要留着；占位通知挂上即摘（见 refuseStart）
+        return refuseStart(NOTIFICATION_ID_VPN_REQUEST, notification, keep = vpnMode)
     }
 
-    inner class NullConnectionException : NullPointerException(),
-        BaseService.ExpectedException {
+    inner class NullConnectionException : NullPointerException() {
         override fun getLocalizedMessage() = getString(R.string.reboot_required)
     }
 
     fun startVpn(tunOptionsJson: String, tunPlatformOptionsJson: String): Int {
-//        Logs.d(tunOptionsJson)
-//        Logs.d(tunPlatformOptionsJson)
-//        val tunOptions = JSONObject(tunOptionsJson)
-
         // address & route & MTU ...... use NB4A GUI config
         val builder = Builder().setConfigureIntent(SagerNet.configureIntent(this))
             .setSession(getString(R.string.app_name))
@@ -123,17 +147,14 @@ class VpnService : BaseVpnService(),
             }
         }
 
-        updateUnderlyingNetwork(builder)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(metered)
-
         // app route
         val packageName = packageName
         val proxyApps = DataStore.proxyApps
         var bypass = DataStore.bypass
-        val workaroundSYSTEM = false /* DataStore.tunImplementation == TunImplementation.SYSTEM */
-        val needBypassRootUid = workaroundSYSTEM || data.proxy!!.config.trafficMap.values.any {
-            it[0].hysteriaBean?.protocol == HysteriaBean.PROTOCOL_FAKETCP
-        }
+        // read once: proxy is cleared on the main thread during shutdown
+        val proxy = data.proxy ?: error("proxy not started")
+        // faketcp 插件以 root（su -c）运行，链里任一位置出现都要放行 root uid（构建时算好）
+        val needBypassRootUid = proxy.config.needsRootUidBypass
 
         if (proxyApps || needBypassRootUid) {
             val individual = mutableSetOf<String>()
@@ -192,27 +213,64 @@ class VpnService : BaseVpnService(),
             builder.setHttpProxy(ProxyInfo.buildDirectProxy(LOCALHOST, DataStore.mixedPort))
         }
 
-        metered = DataStore.meteredNetwork
-        if (Build.VERSION.SDK_INT >= 29) builder.setMetered(metered)
-        conn = builder.establish() ?: throw NullConnectionException()
-
-        return conn!!.fd
-    }
-
-    fun updateUnderlyingNetwork(builder: Builder? = null) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            SagerNet.underlyingNetwork?.let {
-                builder?.setUnderlyingNetworks(arrayOf(SagerNet.underlyingNetwork))
-                    ?: setUnderlyingNetworks(arrayOf(SagerNet.underlyingNetwork))
-            }
+        if (Build.VERSION.SDK_INT >= 29) builder.setMetered(DataStore.meteredNetwork)
+        val initialNetworks = underlyingNetworks
+        builder.setUnderlyingNetworks(initialNetworks)
+        val c = builder.establish() ?: throw NullConnectionException()
+        // killProcesses (main thread) may null conn between establish() and
+        // the fd read below; keep a local reference
+        conn?.closeQuietly() // a previous openTun lost the race against killProcesses
+        conn = c
+        // killProcesses may already have run while establish() blocked: the
+        // service is stopping and nothing would ever close this fd. Don't
+        // hand the dead fd number back to the Go side either.
+        if (!data.state.started) {
+            c.closeQuietly()
+            conn = null
+            throw IOException("service is stopping")
         }
+
+        // establish 期间可能丢失或切换上游，重放最新一次观察。
+        synchronized(upstreamLock) {
+            if (underlyingNetworks !== initialNetworks) setUnderlyingNetworks(underlyingNetworks)
+        }
+
+        // the VPN is up, so the permission-request notification is obsolete
+        NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID_VPN_REQUEST)
+
+        return c.fd
     }
 
-    override fun onRevoke() = stopRunner()
+    private val upstreamLock = Any()
+    // null 表示还未观察到网络，交给系统选择；空数组表示已明确断网。
+    @Volatile
+    private var underlyingNetworks: Array<Network>? = null
+
+    override suspend fun preInit() {
+        synchronized(upstreamLock) { underlyingNetworks = null }
+        super.preInit()
+    }
+
+    override fun onDefaultNetworkChanged(network: Network?) {
+        synchronized(upstreamLock) {
+            underlyingNetworks = if (network == null) emptyArray() else arrayOf(network)
+            if (conn != null) setUnderlyingNetworks(underlyingNetworks)
+        }
+        super.onDefaultNetworkChanged(network)
+    }
+
+    // A system-side revoke (another VPN taking the slot, OEM VPN features,
+    // permission withdrawal) is otherwise a zero-trace stop: the exported log
+    // shows a clean teardown with no cause, like a user-initiated stop.
+    override fun onRevoke() {
+        Logs.w("VPN revoked by system")
+        stopRunner(false, getString(R.string.vpn_revoked))
+    }
 
     override fun onDestroy() {
-        DataStore.vpnService = null
+        // 只清自己登记的：模式切换时新起的服务可能已经接管
+        ServiceRegistry.releaseVpn(this)
         super.onDestroy()
-        data.binder.close()
+        destroyRunner()
     }
 }

@@ -24,10 +24,6 @@ public abstract class AbstractBean extends Serializable {
     public String customOutboundJson;
     public String customConfigJson;
 
-    //
-    public transient String finalAddress;
-    public transient int finalPort;
-
     public String displayName() {
         if (JavaUtil.isNotBlank(name)) {
             return name;
@@ -38,14 +34,6 @@ public abstract class AbstractBean extends Serializable {
 
     public String displayAddress() {
         return NetsKt.wrapIPV6Host(serverAddress) + ":" + serverPort;
-    }
-
-    public String network() {
-        return "tcp,udp";
-    }
-
-    public boolean canICMPing() {
-        return true;
     }
 
     public boolean canTCPing() {
@@ -67,9 +55,6 @@ public abstract class AbstractBean extends Serializable {
             serverPort = 1080;
         }
         if (name == null) name = "";
-
-        finalAddress = serverAddress;
-        finalPort = serverPort;
 
         if (customOutboundJson == null) customOutboundJson = "";
         if (customConfigJson == null) customConfigJson = "";
@@ -111,37 +96,82 @@ public abstract class AbstractBean extends Serializable {
         serverPort = input.readInt();
     }
 
+    // Kryo round-trip into a fresh instance of the concrete class; every bean
+    // has a public no-arg constructor (the parsers and Room rely on it too).
     @NotNull
     @Override
-    public abstract AbstractBean clone();
+    public AbstractBean clone() {
+        AbstractBean copy;
+        try {
+            copy = getClass().getDeclaredConstructor().newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        return KryoConverters.deserialize(copy, KryoConverters.serialize(this));
+    }
+
+    // 比较前临时去掉 name 再序列化；持有本实例监视器，并发的 equals/hashCode
+    // 看不到这次翻转。KryoConverters.serialize 也抢同一把锁，因此 Room 写库、
+    // 分享链接和 clone() 同样观察不到。
+    private synchronized byte[] serializeForComparison() {
+        try {
+            serializeWithoutName = true;
+            return KryoConverters.serialize(this);
+        } finally {
+            serializeWithoutName = false;
+        }
+    }
 
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
-        try {
-            serializeWithoutName = true;
-            ((AbstractBean) o).serializeWithoutName = true;
-            return Arrays.equals(KryoConverters.serialize(this), KryoConverters.serialize((AbstractBean) o));
-        } finally {
-            serializeWithoutName = false;
-            ((AbstractBean) o).serializeWithoutName = false;
-        }
+        // each side is serialized under its own monitor, one at a time; never
+        // holding both locks avoids AB-BA deadlock on symmetric equals calls
+        return Arrays.equals(serializeForComparison(), ((AbstractBean) o).serializeForComparison());
     }
 
     @Override
     public int hashCode() {
-        try {
-            serializeWithoutName = true;
-            return Arrays.hashCode(KryoConverters.serialize(this));
-        } finally {
-            serializeWithoutName = false;
+        return Arrays.hashCode(serializeForComparison());
+    }
+
+    // 与 equals / hashCode 同一判定（同类且去掉 name 后的序列化相同）的键，只序列化一次。
+    // 批量分组、计数时用它，免得每次查表都把节点重新序列化一遍
+    @NonNull
+    public final Object comparisonKey() {
+        return new ComparisonKey(getClass(), serializeForComparison());
+    }
+
+    private static final class ComparisonKey {
+        private final Class<?> type;
+        private final byte[] bytes;
+        private final int hash;
+
+        ComparisonKey(Class<?> type, byte[] bytes) {
+            this.type = type;
+            this.bytes = bytes;
+            this.hash = 31 * type.hashCode() + Arrays.hashCode(bytes);
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ComparisonKey)) return false;
+            ComparisonKey other = (ComparisonKey) o;
+            return type == other.type && Arrays.equals(bytes, other.bytes);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
         }
     }
 
+    // 只给类名：字段里有密码、uuid、私钥等凭证，"$bean" 写进日志或异常就会泄露
     @NotNull
     @Override
     public String toString() {
-        return getClass().getSimpleName() + " " + JavaUtil.gson.toJson(this);
+        return getClass().getSimpleName();
     }
 }

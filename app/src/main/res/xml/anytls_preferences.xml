@@ -6,6 +6,20 @@
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
 
+    <Preference
+        app:key="anytlsCertificateInfo"
+        app:icon="@drawable/ic_baseline_stream_24"
+        app:selectable="false"
+        app:title="@string/action_anytls"
+        app:summary="@string/anytls_certificate_description" />
+
+    <Preference
+        app:key="confirmAnyTlsOverride"
+        app:icon="@drawable/ic_image_edit"
+        app:title="@string/anytls_override_rewritten"
+        app:summary="@string/anytls_override_rewritten_summary"
+        app:persistent="false" />
+
     <PreferenceCategory app:title="@string/proxy_cat">
         <EditTextPreference
             app:icon="@drawable/ic_hardware_router"
@@ -18,6 +32,7 @@
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
+            app:dialogLayout="@layout/layout_password_dialog"
             app:icon="@drawable/ic_settings_password"
             app:key="password"
             app:title="@string/password" />
@@ -29,19 +44,33 @@
             app:key="sni"
             app:title="@string/sni"
             app:useSimpleSummaryProvider="true" />
-        <SwitchPreference
+        <SwitchPreferenceCompat
             app:icon="@drawable/ic_notification_enhanced_encryption"
             app:key="allowInsecure"
+            app:summary="@string/anytls_allow_insecure_sum"
             app:title="@string/allow_insecure" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_legend_toggle_24"
             app:key="alpn"
             app:title="@string/alpn"
             app:useSimpleSummaryProvider="true" />
+        <ListPreference
+            app:defaultValue="0"
+            app:entries="@array/anytls_certificate_policy_entry"
+            app:entryValues="@array/anytls_certificate_policy_value"
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="certificatePolicy"
+            app:title="@string/anytls_certificate_policy"
+            app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_vpn_key_24"
             app:key="certificates"
             app:title="@string/certificates"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="certificateFingerprint"
+            app:title="@string/certificate_fingerprint"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue=""
@@ -50,6 +79,18 @@
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="utlsFingerprint"
             app:title="@string/utls_fingerprint"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/ech_settings">
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_baseline_security_24"
+            app:key="enableECH"
+            app:title="@string/enable" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_nfc_24"
+            app:key="echConfig"
+            app:title="@string/ech_config"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 

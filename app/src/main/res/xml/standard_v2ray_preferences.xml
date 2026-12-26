@@ -53,7 +53,7 @@
             app:title="@string/packet_encoding"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:entries="@array/networks_value"
+            app:entries="@array/networks_entry"
             app:entryValues="@array/networks_value"
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="type"
@@ -70,11 +70,29 @@
             app:title="@string/http_path"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:entries="@array/xhttp_mode_value"
+            app:entryValues="@array/xhttp_mode_value"
+            app:icon="@drawable/ic_baseline_transform_24"
+            app:key="xhttpMode"
+            app:title="@string/xhttp_mode" />
+        <Preference
+            app:icon="@drawable/baseline_construction_24"
+            app:key="xhttpExtra"
+            app:title="@string/xhttp_extra" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:entries="@array/transport_layer_encryption_value"
             app:entryValues="@array/transport_layer_encryption_value"
             app:icon="@drawable/ic_baseline_layers_24"
             app:key="security"
             app:title="@string/security"
+            app:useSimpleSummaryProvider="true" />
+        <ListPreference
+            app:defaultValue="0"
+            app:entries="@array/proxy_core_v2ray_entry"
+            app:entryValues="@array/proxy_core_v2ray_value"
+            app:icon="@drawable/ic_baseline_stream_24"
+            app:key="profileCore"
+            app:title="@string/proxy_core"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
@@ -113,7 +131,12 @@
             app:key="certificates"
             app:title="@string/certificates"
             app:useSimpleSummaryProvider="true" />
-        <SwitchPreference
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:key="certificateFingerprint"
+            app:title="@string/certificate_fingerprint"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat
             app:icon="@drawable/ic_notification_enhanced_encryption"
             app:key="allowInsecure"
             app:summary="@string/allow_insecure_sum"
@@ -134,27 +157,32 @@
         <EditTextPreference
             app:icon="@drawable/ic_baseline_vpn_key_24"
             app:key="realityPubKey"
-            app:title="Reality Public Key"
+            app:title="@string/reality_public_key"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_texture_24"
             app:key="realityShortId"
             app:title="Reality ShortId"
             app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="realityMldsa65Verify"
+            app:summary="ML-DSA-65 (post-quantum). Xray core only."
+            app:title="@string/reality_mldsa65_verify" />
     </PreferenceCategory>
 
     <PreferenceCategory
         app:key="serverMuxCategory"
         app:title="@string/mux_preference">
-        <SwitchPreference
+        <SwitchPreferenceCompat
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="enableMux"
             app:summary="@string/mux_sum"
             app:title="@string/enable_mux" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue="0"
-            app:entries="@array/mux_type"
-            app:entryValues="@array/int_array_3"
+            app:entries="@array/mux_type_auto_entry"
+            app:entryValues="@array/int_array_4"
             app:key="muxType"
             app:title="@string/mux_type"
             app:useSimpleSummaryProvider="true" />
@@ -164,7 +192,7 @@
             app:key="muxConcurrency"
             app:title="@string/mux_concurrency"
             app:useSimpleSummaryProvider="true" />
-        <SwitchPreference
+        <SwitchPreferenceCompat
             app:icon="@drawable/baseline_developer_board_24"
             app:key="muxPadding"
             app:title="@string/padding" />
@@ -173,7 +201,7 @@
     <PreferenceCategory
         app:key="serverECHCategory"
         app:title="ECH">
-        <SwitchPreference
+        <SwitchPreferenceCompat
             app:icon="@drawable/ic_baseline_security_24"
             app:key="enableECH"
             app:title="@string/enable" />

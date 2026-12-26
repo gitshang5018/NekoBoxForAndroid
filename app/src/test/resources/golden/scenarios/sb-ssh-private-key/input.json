@@ -1,0 +1,184 @@
+{
+  "formatVersion": 3,
+  "id": "sb-ssh-private-key",
+  "description": "SSH 私钥认证 + host key",
+  "mainProfileId": 1,
+  "settings": [
+    {
+      "key": "allowAccess",
+      "type": "boolean",
+      "value": false
+    },
+    {
+      "key": "bypassLanInCore",
+      "type": "boolean",
+      "value": false
+    },
+    {
+      "key": "clashApiSecret",
+      "type": "string",
+      "value": "c1a5ba9e5ec4e7ab0de0f0ab1ec7a5e0"
+    },
+    {
+      "key": "directDns",
+      "type": "string",
+      "value": "https://192.0.2.53/dns-query"
+    },
+    {
+      "key": "domain_strategy_for_direct",
+      "type": "string",
+      "value": "auto"
+    },
+    {
+      "key": "domain_strategy_for_remote",
+      "type": "string",
+      "value": "auto"
+    },
+    {
+      "key": "domain_strategy_for_server",
+      "type": "string",
+      "value": "auto"
+    },
+    {
+      "key": "enableClashAPI",
+      "type": "boolean",
+      "value": false
+    },
+    {
+      "key": "enableDnsRouting",
+      "type": "boolean",
+      "value": true
+    },
+    {
+      "key": "enableFakeDns",
+      "type": "boolean",
+      "value": true
+    },
+    {
+      "key": "globalAllowInsecure",
+      "type": "boolean",
+      "value": false
+    },
+    {
+      "key": "globalCustomConfig",
+      "type": "string",
+      "value": ""
+    },
+    {
+      "key": "ipv6Mode",
+      "type": "string",
+      "value": "0"
+    },
+    {
+      "key": "legacyAssetsMigrated",
+      "type": "boolean",
+      "value": true
+    },
+    {
+      "key": "logLevel",
+      "type": "string",
+      "value": "0"
+    },
+    {
+      "key": "mixedPort",
+      "type": "string",
+      "value": "2080"
+    },
+    {
+      "key": "mtu",
+      "type": "string",
+      "value": "9000"
+    },
+    {
+      "key": "remoteDns",
+      "type": "string",
+      "value": "https://dns.example.net/dns-query"
+    },
+    {
+      "key": "resolveDestination",
+      "type": "boolean",
+      "value": false
+    },
+    {
+      "key": "serviceMode",
+      "type": "string",
+      "value": "vpn"
+    },
+    {
+      "key": "trafficSniffing",
+      "type": "string",
+      "value": "1"
+    },
+    {
+      "key": "tunImplementation",
+      "type": "string",
+      "value": "0"
+    }
+  ],
+  "effectiveSettings": {
+    "serviceMode": "vpn",
+    "allowAccess": false,
+    "bypassLanInCore": false,
+    "remoteDns": "https://dns.example.net/dns-query",
+    "directDns": "https://192.0.2.53/dns-query",
+    "enableDnsRouting": true,
+    "enableFakeDns": true,
+    "trafficSniffing": 1,
+    "resolveDestination": false,
+    "ipv6Mode": 0,
+    "logLevel": 0,
+    "mixedPort": 2080,
+    "mtu": 9000,
+    "tunImplementation": 0,
+    "globalCustomConfig": "",
+    "enableClashAPI": false,
+    "clashApiSecret": "c1a5ba9e5ec4e7ab0de0f0ab1ec7a5e0",
+    "globalAllowInsecure": false,
+    "domainStrategy": {
+      "dns-remote": "",
+      "dns-direct": "",
+      "server": "prefer_ipv4"
+    }
+  },
+  "groups": [
+    {
+      "id": 1,
+      "userOrder": 1,
+      "ungrouped": false,
+      "name": "golden-group-1",
+      "type": 0,
+      "order": 0,
+      "isSelector": false,
+      "frontProxy": -1,
+      "landingProxy": -1,
+      "proxyServerNameserver": ""
+    }
+  ],
+  "profiles": [
+    {
+      "id": 1,
+      "groupId": 1,
+      "type": 17,
+      "userOrder": 1,
+      "tx": 0,
+      "rx": 0,
+      "status": 0,
+      "ping": 0,
+      "uuid": "",
+      "error": null,
+      "core": 0,
+      "beanColumn": "sshBean",
+      "beanClass": "io.nekohasekai.sagernet.fmt.ssh.SSHBean",
+      "beanKryoBase64": "AAAAADIwMy4wLjExMy4ytRYAAABnb2xkZe4CAAAA/AYtLS0tLUJFR0lOIE9QRU5TU0ggUFJJVkFURSBLRVktLS0tLQpiM0JsYm5OemFDMXJaWGt0ZGpFQUFBQUFDbUZsY3pJMU5pMWpkSElBQUFBR1ltTnllWEIwQUFBQUdBQUFBQkR4b3ozZ01jCnVlYmVHcUZENnhVaHplQUFBQUdBQUFBQUVBQUFBekFBQUFDM056YUMxbFpESTFOVEU1QUFBQUlOUzFPa0FXOWN1S09lYk4Kc0ZwQ3lKSUxSY3B1bUE2MmdibWt1ZmVzSFJmakFBQUFrTmxmd2VCRHVQREpSaVBPYVd6L1lQaEtOaTdRUHZra3R4Zk5kVwpNUllTTHVMNE1KbTRhUFpXMkZVNFVrMlEzbzhTN1lDdVZ1a0VCNWxCSzZnN2NNVVpjUUlBN00wTUdJUVFmQWRwY3h1dEtJCkYxb3dMTkpIZG03MFJqVWVXVTY0NnBCNXNlYmVjVFI3emx0QjQ3RFdocHpFVkd2N0k5TWNkWldxQUhWZHZJK0d6VjhFV08KeEMrblFJa0hNS3NXNnlpQT09Ci0tLS0tRU5EIE9QRU5TU0ggUFJJVkFURSBLRVktLS0tLWdvbGRlbi1wYXNzcGhyYXPl0QFzc2gtZWQyNTUxOSBBQUFBQzNOemFDMWxaREkxTlRFNUFBQUFJSHZ2U0J1RFphWmNMYm1acFU2SEt5U1FSdkU4dlRPR05aRzRGZUlFK1hCSgEAAABnb2xkZW4tc3NoLWtl+YGB"
+    }
+  ],
+  "rules": [],
+  "packageUids": {},
+  "plugins": {
+    "xray-plugin": "builtin",
+    "trojan-go-plugin": "missing",
+    "naive-plugin": "missing",
+    "mieru-plugin": "missing",
+    "hysteria-plugin": "missing"
+  }
+}

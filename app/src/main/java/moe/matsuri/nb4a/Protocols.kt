@@ -2,51 +2,17 @@ package moe.matsuri.nb4a
 
 import android.content.Context
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_NEKO
-import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getColorAttr
-import moe.matsuri.nb4a.proxy.config.ConfigBean
 
 // Settings for all protocols, built-in or plugin
 object Protocols {
 
-    // Deduplication
-
-    class Deduplication(
-        val bean: AbstractBean, val type: String
-    ) {
-
-        fun hash(): String {
-            if (bean is ConfigBean) {
-                return bean.config
-            }
-            return bean.serverAddress + bean.serverPort + type
-        }
-
-        override fun hashCode(): Int {
-            return hash().toByteArray().contentHashCode()
-        }
-
-        override fun equals(other: Any?): Boolean {
-            if (this === other) return true
-            if (javaClass != other?.javaClass) return false
-
-            other as Deduplication
-
-            return hash() == other.hash()
-        }
-
-    }
-
     // Display
 
-    fun Context.getProtocolColor(type: Int): Int {
-        return when (type) {
-            TYPE_NEKO -> getColorAttr(android.R.attr.textColorPrimary)
-            else -> getColorAttr(R.attr.accentOrTextSecondary)
-        }
-    }
+    // 协议名不用主色（避免与选中 / 可用的语义混淆），所有类型统一为次要文字角色
+    fun Context.getProtocolColor(): Int =
+        getColorAttr(com.google.android.material.R.attr.colorOnSurfaceVariant)
 
     // Test
 

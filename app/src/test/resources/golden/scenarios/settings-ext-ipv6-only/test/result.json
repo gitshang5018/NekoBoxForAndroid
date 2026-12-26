@@ -1,0 +1,158 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {},
+    "trafficMap": {
+      "proxy": [
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-ext-anytls",
+      "outbound[1]": "golden-ext-xray",
+      "outbound[2]": "golden-ext-hy1",
+      "outbound[3]": "golden-ext-mieru",
+      "outbound[4]": "golden-ext-naive",
+      "outbound[5]": "golden-ext-trojan-go"
+    },
+    "boxTagNames": {
+      "c-0-3": "golden-ext-naive",
+      "c-0-4": "golden-ext-mieru",
+      "c-0-5": "golden-ext-hy1",
+      "c-0-6": "golden-ext-xray",
+      "g-2": "golden-ext-trojan-go",
+      "proxy": "golden-ext-anytls"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 6,
+          "port": 34557,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 35101,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "u6635ff3ba6fc4b8c",
+            "password": "p6239f1c6ed3e9a291a593d82711ff63e"
+          }
+        }
+      ]
+    },
+    {
+      "file": "ext-1.hysteria-plugin.json",
+      "pluginId": "hysteria-plugin",
+      "controller": null,
+      "tempFiles": [
+        "/data/user/0/moe.nb4a.debug/cache/hysteria_5859653007643726427.ca"
+      ],
+      "hops": [
+        {
+          "index": 1,
+          "chainIndex": 0,
+          "profileId": 5,
+          "port": 44791,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 42939,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    },
+    {
+      "file": "ext-2.mieru-plugin.json",
+      "pluginId": "mieru-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 2,
+          "chainIndex": 0,
+          "profileId": 4,
+          "port": 45057,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 41025,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    },
+    {
+      "file": "ext-3.naive-plugin.json",
+      "pluginId": "naive-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 3,
+          "chainIndex": 0,
+          "profileId": 3,
+          "port": 34001,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 41177,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    },
+    {
+      "file": "ext-4.trojan-go-plugin.json",
+      "pluginId": "trojan-go-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 4,
+          "chainIndex": 0,
+          "profileId": 2,
+          "port": 36165,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 37615,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      34557,
+      44791,
+      45057,
+      34001,
+      36165,
+      35101,
+      42939,
+      41025,
+      41177,
+      37615
+    ],
+    "paths": [
+      "/data/user/0/moe.nb4a.debug/cache/hysteria_5859653007643726427.ca"
+    ],
+    "secrets": [
+      "u6635ff3ba6fc4b8c",
+      "p6239f1c6ed3e9a291a593d82711ff63e"
+    ]
+  }
+}

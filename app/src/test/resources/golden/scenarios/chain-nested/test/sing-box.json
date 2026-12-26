@@ -1,0 +1,89 @@
+{
+  "dns": {
+    "final": "dns-direct",
+    "rules": [],
+    "servers": [
+      {
+        "detour": "direct",
+        "tag": "dns-local",
+        "type": "local"
+      },
+      {
+        "domain_resolver": "dns-local",
+        "path": "/dns-query",
+        "server": "192.0.2.53",
+        "tag": "dns-direct",
+        "type": "https"
+      }
+    ],
+    "strategy": "prefer_ipv4"
+  },
+  "endpoints": [],
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 45677,
+      "override_address": "vless.example.com",
+      "override_port": 443,
+      "tag": "c-0-mapping-3",
+      "type": "direct"
+    }
+  ],
+  "log": {
+    "level": "panic"
+  },
+  "outbounds": [
+    {
+      "detour": "c-0-3",
+      "password": "golden-pass-anytls",
+      "server": "anytls.example.com",
+      "server_port": 8443,
+      "tls": {
+        "enabled": true,
+        "insecure": false
+      },
+      "tag": "proxy",
+      "type": "neko-anytls"
+    },
+    {
+      "password": "p7bae83c6f4aaf8568ffdc1568ce185a2",
+      "server": "127.0.0.1",
+      "server_port": 37025,
+      "username": "ua9d079f8e261513a",
+      "tag": "c-0-3",
+      "type": "socks"
+    },
+    {
+      "method": "aes-256-gcm",
+      "password": "golden-pass-ss",
+      "server": "ss.example.com",
+      "server_port": 8388,
+      "tag": "g-2",
+      "type": "shadowsocks"
+    },
+    {
+      "tag": "direct",
+      "type": "direct"
+    },
+    {
+      "tag": "bypass",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "dns-direct"
+    },
+    "final": "proxy",
+    "rule_set": [],
+    "rules": [
+      {
+        "inbound": [
+          "c-0-mapping-3"
+        ],
+        "outbound": "g-2"
+      }
+    ]
+  }
+}

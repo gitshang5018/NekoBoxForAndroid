@@ -1,0 +1,28 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {},
+    "trafficMap": {
+      "proxy": [
+        1,
+        10
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-fa-main",
+      "outbound[1]": "golden-fa-front"
+    },
+    "boxTagNames": {
+      "g-10": "golden-fa-front",
+      "proxy": "golden-fa-main"
+    }
+  },
+  "external": [],
+  "dynamic": {
+    "ports": [],
+    "paths": [],
+    "secrets": []
+  }
+}

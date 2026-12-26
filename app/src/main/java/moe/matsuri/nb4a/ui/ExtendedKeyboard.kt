@@ -17,7 +17,6 @@
 package moe.matsuri.nb4a.ui
 
 import android.content.Context
-import android.graphics.Color
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -40,6 +39,8 @@ class ExtendedKeyboard @JvmOverloads constructor(
     }
 
     fun submitList(keys: List<String>) {
+        // 须先 setKeyListener：顺序错了让 lateinit 直接抛异常，开发时就能发现，
+        // 不静默吞掉（否则只表现为快捷键栏空白）
         keyAdapter.submitList(keys)
     }
 
@@ -91,7 +92,6 @@ class ExtendedKeyboard @JvmOverloads constructor(
             fun bind(item: String) {
                 char = item
                 binding.itemTitle.text = char
-                binding.itemTitle.setTextColor(Color.WHITE)
             }
         }
     }

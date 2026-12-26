@@ -2,36 +2,17 @@ package libcore
 
 import (
 	"archive/zip"
-	"io"
+	"errors"
+	"fmt"
+	"libcore/device"
 	"os"
-        "path/filepath"
-
-	"github.com/ulikunitz/xz"
-	"github.com/sagernet/sing/common"
-        E "github.com/sagernet/sing/common/exceptions"
+	"path/filepath"
+	"strings"
 )
 
-func Unxz(archive string, path string) error {
-	i, err := os.Open(archive)
-	if err != nil {
-		return err
-	}
-	r, err := xz.NewReader(i)
-	if err != nil {
-		i.Close()
-		return err
-	}
-	o, err := os.Create(path)
-	if err != nil {
-		i.Close()
-		return err
-	}
-	_, err = io.Copy(o, r)
-	i.Close()
-	return err
-}
+func unzip(archive string, path string) (err error) {
+	defer device.DeferPanicToError("unzip", func(err_ error) { err = err_ })
 
-func Unzip(archive string, path string) error {
 	r, err := zip.OpenReader(archive)
 	if err != nil {
 		return err
@@ -45,6 +26,9 @@ func Unzip(archive string, path string) error {
 
 	for _, file := range r.File {
 		filePath := filepath.Join(path, file.Name)
+		if !strings.HasPrefix(filePath, filepath.Clean(path)+string(os.PathSeparator)) {
+			return fmt.Errorf("zip entry %s escapes destination %s", file.Name, path)
+		}
 
 		if file.FileInfo().IsDir() {
 			err = os.MkdirAll(filePath, os.ModePerm)
@@ -52,6 +36,13 @@ func Unzip(archive string, path string) error {
 				return err
 			}
 			continue
+		}
+
+		// Zip entries are not guaranteed to be ordered: a file may appear
+		// before the directory entry of its parent.
+		err = os.MkdirAll(filepath.Dir(filePath), os.ModePerm)
+		if err != nil {
+			return err
 		}
 
 		newFile, err := os.Create(filePath)
@@ -65,12 +56,8 @@ func Unzip(archive string, path string) error {
 			return err
 		}
 
-		var errs error
-		_, err = io.Copy(newFile, zipFile)
-		errs = E.Errors(errs, err)
-		errs = E.Errors(errs, common.Close(zipFile, newFile))
-		if errs != nil {
-			return errs
+		if err := errors.Join(copyAndClose(newFile, zipFile), zipFile.Close()); err != nil {
+			return err
 		}
 	}
 

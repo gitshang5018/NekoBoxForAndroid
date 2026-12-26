@@ -1,0 +1,15 @@
+{
+  "status": "ok",
+  "exportName": "profiles.txt",
+  "dynamic": {
+    "ports": [
+      40655,
+      44329
+    ],
+    "paths": [],
+    "secrets": [
+      "uf444d91e3031488d",
+      "p67b12fb327102effc0f094576b1b3854"
+    ]
+  }
+}

@@ -1,44 +1,85 @@
 package io.nekohasekai.sagernet.database
 
-import android.content.Context
-import android.content.Intent
 import androidx.room.*
 import com.esotericsoftware.kryo.io.ByteBufferInput
 import com.esotericsoftware.kryo.io.ByteBufferOutput
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.fmt.*
 import io.nekohasekai.sagernet.fmt.http.HttpBean
-import io.nekohasekai.sagernet.fmt.http.toUri
 import io.nekohasekai.sagernet.fmt.hysteria.*
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
-import io.nekohasekai.sagernet.fmt.mieru.buildMieruConfig
 import io.nekohasekai.sagernet.fmt.naive.NaiveBean
-import io.nekohasekai.sagernet.fmt.naive.buildNaiveConfig
-import io.nekohasekai.sagernet.fmt.naive.toUri
 import io.nekohasekai.sagernet.fmt.shadowsocks.*
 import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSBean
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
-import io.nekohasekai.sagernet.fmt.socks.toUri
 import io.nekohasekai.sagernet.fmt.ssh.SSHBean
 import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
-import io.nekohasekai.sagernet.fmt.trojan_go.buildTrojanGoConfig
-import io.nekohasekai.sagernet.fmt.trojan_go.toUri
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
-import io.nekohasekai.sagernet.fmt.tuic.toUri
 import io.nekohasekai.sagernet.fmt.v2ray.*
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ui.profile.*
-import moe.matsuri.nb4a.SingBoxOptions.MultiplexOptions
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
-import moe.matsuri.nb4a.proxy.anytls.AnyTLSSettingsActivity
-import moe.matsuri.nb4a.proxy.anytls.toUri
 import moe.matsuri.nb4a.proxy.config.ConfigBean
-import moe.matsuri.nb4a.proxy.config.ConfigSettingActivity
 import moe.matsuri.nb4a.proxy.neko.*
-import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSSettingsActivity
+import java.io.File
+
+// 旧版 SQLite 单条语句的参数上限；IN (:ids) 的批量查询按它分批
+internal const val SQLITE_MAX_VARIABLES = 999
+
+// 删除只需整理分组与通知，按这两列投影读取，不解码节点内容。
+data class ProxyGroupRef(val id: Long, val groupId: Long)
+
+data class TrafficClearEpoch(val id: Long, val trafficEpoch: Long)
+
+// Fields owned by the profile editor. Room's partial-entity update keeps
+// runtime columns (order, traffic and test status) written while the editor is open.
+data class ProxyEditableFields(
+    val id: Long,
+    val type: Int,
+    val core: Int,
+    val socksBean: SOCKSBean?,
+    val httpBean: HttpBean?,
+    val ssBean: ShadowsocksBean?,
+    val vmessBean: VMessBean?,
+    val trojanBean: TrojanBean?,
+    val trojanGoBean: TrojanGoBean?,
+    val mieruBean: MieruBean?,
+    val naiveBean: NaiveBean?,
+    val hysteriaBean: HysteriaBean?,
+    val tuicBean: TuicBean?,
+    val sshBean: SSHBean?,
+    val wgBean: WireGuardBean?,
+    val shadowTLSBean: ShadowTLSBean?,
+    val anyTLSBean: AnyTLSBean?,
+    val chainBean: ChainBean?,
+    val nekoBean: NekoBean?,
+    val configBean: ConfigBean?,
+) {
+    constructor(entity: ProxyEntity) : this(
+        entity.id,
+        entity.type,
+        entity.core,
+        entity.socksBean,
+        entity.httpBean,
+        entity.ssBean,
+        entity.vmessBean,
+        entity.trojanBean,
+        entity.trojanGoBean,
+        entity.mieruBean,
+        entity.naiveBean,
+        entity.hysteriaBean,
+        entity.tuicBean,
+        entity.sshBean,
+        entity.wgBean,
+        entity.shadowTLSBean,
+        entity.anyTLSBean,
+        entity.chainBean,
+        entity.nekoBean,
+        entity.configBean,
+    )
+}
 
 @Entity(
     tableName = "proxy_entities", indices = [Index("groupId", name = "groupId")]
@@ -54,6 +95,8 @@ data class ProxyEntity(
     var ping: Int = 0,
     var uuid: String = "",
     var error: String? = null,
+    // 0 = auto (by protocol), 1 = sing-box, 2 = xray；3 是已移除的 mihomo，仅供旧数据迁移
+    @ColumnInfo(defaultValue = "0") var core: Int = 0,
     var socksBean: SOCKSBean? = null,
     var httpBean: HttpBean? = null,
     var ssBean: ShadowsocksBean? = null,
@@ -71,7 +114,9 @@ data class ProxyEntity(
     var chainBean: ChainBean? = null,
     var nekoBean: NekoBean? = null,
     var configBean: ConfigBean? = null,
-) : Serializable() {
+    // 本库内的清零版本，不随节点备份或 Parcel 传递。
+    @ColumnInfo(defaultValue = "0") var trafficEpoch: Long = 0,
+) : ParcelableSerializable() {
 
     companion object {
         const val TYPE_SOCKS = 0
@@ -96,6 +141,12 @@ data class ProxyEntity(
 
         const val TYPE_CHAIN = 8
 
+        // core selection (ProxyEntity.core)
+        const val CORE_AUTO = 0
+        const val CORE_SING_BOX = 1
+        const val CORE_XRAY = 2
+        const val CORE_MIHOMO = 3
+
         val chainName by lazy { app.getString(R.string.proxy_chain) }
 
         @JvmField
@@ -119,7 +170,7 @@ data class ProxyEntity(
     }
 
     override fun serializeToBuffer(output: ByteBufferOutput) {
-        output.writeInt(0)
+        output.writeInt(1)
 
         output.writeLong(id)
         output.writeLong(groupId)
@@ -137,6 +188,7 @@ data class ProxyEntity(
         output.writeBytes(data)
 
         output.writeBoolean(dirty)
+        output.writeInt(core)
     }
 
     override fun deserializeFromBuffer(input: ByteBufferInput) {
@@ -155,329 +207,57 @@ data class ProxyEntity(
         putByteArray(input.readBytes(input.readVarInt(true)))
 
         dirty = input.readBoolean()
-    }
-
-
-    fun putByteArray(byteArray: ByteArray) {
-        when (type) {
-            TYPE_SOCKS -> socksBean = KryoConverters.socksDeserialize(byteArray)
-            TYPE_HTTP -> httpBean = KryoConverters.httpDeserialize(byteArray)
-            TYPE_SS -> ssBean = KryoConverters.shadowsocksDeserialize(byteArray)
-            TYPE_VMESS -> vmessBean = KryoConverters.vmessDeserialize(byteArray)
-            TYPE_TROJAN -> trojanBean = KryoConverters.trojanDeserialize(byteArray)
-            TYPE_TROJAN_GO -> trojanGoBean = KryoConverters.trojanGoDeserialize(byteArray)
-            TYPE_MIERU -> mieruBean = KryoConverters.mieruDeserialize(byteArray)
-            TYPE_NAIVE -> naiveBean = KryoConverters.naiveDeserialize(byteArray)
-            TYPE_HYSTERIA -> hysteriaBean = KryoConverters.hysteriaDeserialize(byteArray)
-            TYPE_SSH -> sshBean = KryoConverters.sshDeserialize(byteArray)
-            TYPE_WG -> wgBean = KryoConverters.wireguardDeserialize(byteArray)
-            TYPE_TUIC -> tuicBean = KryoConverters.tuicDeserialize(byteArray)
-            TYPE_SHADOWTLS -> shadowTLSBean = KryoConverters.shadowTLSDeserialize(byteArray)
-            TYPE_ANYTLS -> anyTLSBean = KryoConverters.anyTLSDeserialize(byteArray)
-            TYPE_CHAIN -> chainBean = KryoConverters.chainDeserialize(byteArray)
-            TYPE_NEKO -> nekoBean = KryoConverters.nekoDeserialize(byteArray)
-            TYPE_CONFIG -> configBean = KryoConverters.configDeserialize(byteArray)
+        if (version >= 1) {
+            core = input.readInt()
         }
     }
 
-    fun displayType(): String = when (type) {
-        TYPE_SOCKS -> socksBean!!.protocolName()
-        TYPE_HTTP -> if (httpBean!!.isTLS()) "HTTPS" else "HTTP"
-        TYPE_SS -> "Shadowsocks"
-        TYPE_VMESS -> if (vmessBean!!.isVLESS) "VLESS" else "VMess"
-        TYPE_TROJAN -> "Trojan"
-        TYPE_TROJAN_GO -> "Trojan-Go"
-        TYPE_MIERU -> "Mieru"
-        TYPE_NAIVE -> "Naïve"
-        TYPE_HYSTERIA -> "Hysteria" + hysteriaBean!!.protocolVersion
-        TYPE_SSH -> "SSH"
-        TYPE_WG -> "WireGuard"
-        TYPE_TUIC -> "TUIC"
-        TYPE_SHADOWTLS -> "ShadowTLS"
-        TYPE_ANYTLS -> "AnyTLS"
-        TYPE_CHAIN -> chainName
-        TYPE_NEKO -> nekoBean!!.displayType()
-        TYPE_CONFIG -> configBean!!.displayType()
-        else -> "Undefined type $type"
+
+    // 旧测速诊断可能含当时的凭据，成功的测量值仍可保留。
+    internal fun clearHistoricalTestError() {
+        error = null
+        if (status > 1) {
+            status = 0
+            ping = 0
+        }
     }
 
     fun displayName() = requireBean().displayName()
     fun displayAddress() = requireBean().displayAddress()
 
     fun requireBean(): AbstractBean {
-        return when (type) {
-            TYPE_SOCKS -> socksBean
-            TYPE_HTTP -> httpBean
-            TYPE_SS -> ssBean
-            TYPE_VMESS -> vmessBean
-            TYPE_TROJAN -> trojanBean
-            TYPE_TROJAN_GO -> trojanGoBean
-            TYPE_MIERU -> mieruBean
-            TYPE_NAIVE -> naiveBean
-            TYPE_HYSTERIA -> hysteriaBean
-            TYPE_SSH -> sshBean
-            TYPE_WG -> wgBean
-            TYPE_TUIC -> tuicBean
-            TYPE_SHADOWTLS -> shadowTLSBean
-            TYPE_ANYTLS -> anyTLSBean
-            TYPE_CHAIN -> chainBean
-            TYPE_NEKO -> nekoBean
-            TYPE_CONFIG -> configBean
-            else -> error("Undefined type $type")
-        } ?: error("Null ${displayType()} profile")
-    }
-
-    fun haveLink(): Boolean {
-        return when (type) {
-            TYPE_CHAIN -> false
-            else -> true
+        return beanForType() ?: run {
+            // 链的界面名称依赖 Android 资源；损坏行在纯构建中也要能报告类型。
+            val label = if (type == TYPE_CHAIN) "Chain" else displayType()
+            error("Null $label profile")
         }
     }
 
-    fun haveStandardLink(): Boolean {
-        return when (requireBean()) {
-            is SSHBean -> false
-            is WireGuardBean -> false
-            is ShadowTLSBean -> false
-            is NekoBean -> false
-            is ConfigBean -> false
-            else -> true
-        }
-    }
+    fun haveStandardLink(): Boolean = hasStandardLink(requireBean())
 
-    fun toStdLink(compact: Boolean = false): String = with(requireBean()) {
-        when (this) {
-            is SOCKSBean -> toUri()
-            is HttpBean -> toUri()
-            is ShadowsocksBean -> toUri()
-            is VMessBean -> toUriVMessVLESSTrojan(false)
-            is TrojanBean -> toUriVMessVLESSTrojan(true)
-            is TrojanGoBean -> toUri()
-            is NaiveBean -> toUri()
-            is HysteriaBean -> toUri()
-            is TuicBean -> toUri()
-            is AnyTLSBean -> toUri()
-            is NekoBean -> ""
-            else -> toUniversalLink()
-        }
-    }
+    fun toStdLink(): String = standardLink(requireBean())
+    fun toUniversalShareLink(): String = universalShareLink(requireBean())
 
+    // 导出的文本与文件名，见 exportConfigText
     fun exportConfig(): Pair<String, String> {
-        var name = "${requireBean().displayName()}.json"
-
-        return with(requireBean()) {
-            StringBuilder().apply {
-                val config = buildConfig(this@ProxyEntity, forExport = true)
-                append(config.config)
-
-                if (!config.externalIndex.all { it.chain.isEmpty() }) {
-                    name = "profiles.txt"
-                }
-
-                for ((chain) in config.externalIndex) {
-                    chain.entries.forEachIndexed { index, (port, profile) ->
-                        when (val bean = profile.requireBean()) {
-                            is TrojanGoBean -> {
-                                append("\n\n")
-                                append(bean.buildTrojanGoConfig(port))
-                            }
-
-                            is MieruBean -> {
-                                append("\n\n")
-                                append(bean.buildMieruConfig(port))
-                            }
-
-                            is NaiveBean -> {
-                                append("\n\n")
-                                append(bean.buildNaiveConfig(port))
-                            }
-
-                            is HysteriaBean -> {
-                                append("\n\n")
-                                append(bean.buildHysteria1Config(port, null))
-                            }
-                        }
-                    }
-                }
-            }.toString()
-        } to name
-    }
-
-    fun needExternal(): Boolean {
-        return when (type) {
-            TYPE_TROJAN_GO -> true
-            TYPE_MIERU -> true
-            TYPE_NAIVE -> true
-            TYPE_HYSTERIA -> !hysteriaBean!!.canUseSingBox()
-            TYPE_NEKO -> true
-            else -> false
+        val name = requireBean().displayName()
+        val config = buildConfig(this, forExport = true)
+        // 外核配置可能引用临时文件（hysteria 的 CA）：导出的配置保留路径，文件本身不能留在 cacheDir，
+        // 组装中途抛异常时也要清掉已创建的
+        val tempFiles = ArrayList<File>()
+        try {
+            return exportConfigText(config, name) { prefix, ext ->
+                File.createTempFile(prefix + "_", ".$ext", app.externalConfigDir).also { tempFiles.add(it) }
+            }
+        } finally {
+            tempFiles.forEach { val _ = runCatching { it.delete() } }
         }
     }
 
-    fun singMux(): MultiplexOptions? {
-        return when (type) {
-            TYPE_VMESS -> MultiplexOptions().apply {
-                enabled = vmessBean!!.enableMux
-                padding = vmessBean!!.muxPadding
-                max_streams = vmessBean!!.muxConcurrency
-                protocol = when (vmessBean!!.muxType) {
-                    1 -> "smux"
-                    2 -> "yamux"
-                    else -> "h2mux"
-                }
-            }
-
-            TYPE_TROJAN -> MultiplexOptions().apply {
-                enabled = trojanBean!!.enableMux
-                padding = trojanBean!!.muxPadding
-                max_streams = trojanBean!!.muxConcurrency
-                protocol = when (trojanBean!!.muxType) {
-                    1 -> "smux"
-                    2 -> "yamux"
-                    else -> "h2mux"
-                }
-            }
-
-            else -> null
-        }
-    }
-
-    fun putBean(bean: AbstractBean): ProxyEntity {
-        socksBean = null
-        httpBean = null
-        ssBean = null
-        vmessBean = null
-        trojanBean = null
-        trojanGoBean = null
-        mieruBean = null
-        naiveBean = null
-        hysteriaBean = null
-        sshBean = null
-        wgBean = null
-        tuicBean = null
-        shadowTLSBean = null
-        anyTLSBean = null
-        chainBean = null
-        configBean = null
-        nekoBean = null
-
-        when (bean) {
-            is SOCKSBean -> {
-                type = TYPE_SOCKS
-                socksBean = bean
-            }
-
-            is HttpBean -> {
-                type = TYPE_HTTP
-                httpBean = bean
-            }
-
-            is ShadowsocksBean -> {
-                type = TYPE_SS
-                ssBean = bean
-            }
-
-            is VMessBean -> {
-                type = TYPE_VMESS
-                vmessBean = bean
-            }
-
-            is TrojanBean -> {
-                type = TYPE_TROJAN
-                trojanBean = bean
-            }
-
-            is TrojanGoBean -> {
-                type = TYPE_TROJAN_GO
-                trojanGoBean = bean
-            }
-
-            is MieruBean -> {
-                type = TYPE_MIERU
-                mieruBean = bean
-            }
-
-            is NaiveBean -> {
-                type = TYPE_NAIVE
-                naiveBean = bean
-            }
-
-            is HysteriaBean -> {
-                type = TYPE_HYSTERIA
-                hysteriaBean = bean
-            }
-
-            is SSHBean -> {
-                type = TYPE_SSH
-                sshBean = bean
-            }
-
-            is WireGuardBean -> {
-                type = TYPE_WG
-                wgBean = bean
-            }
-
-            is TuicBean -> {
-                type = TYPE_TUIC
-                tuicBean = bean
-            }
-
-            is ShadowTLSBean -> {
-                type = TYPE_SHADOWTLS
-                shadowTLSBean = bean
-            }
-
-            is AnyTLSBean -> {
-                type = TYPE_ANYTLS
-                anyTLSBean = bean
-            }
-
-            is ChainBean -> {
-                type = TYPE_CHAIN
-                chainBean = bean
-            }
-
-            is NekoBean -> {
-                type = TYPE_NEKO
-                nekoBean = bean
-            }
-
-            is ConfigBean -> {
-                type = TYPE_CONFIG
-                configBean = bean
-            }
-
-            else -> error("Undefined type $type")
-        }
-        return this
-    }
-
-    fun settingIntent(ctx: Context, isSubscription: Boolean): Intent {
-        return Intent(
-            ctx, when (type) {
-                TYPE_SOCKS -> SocksSettingsActivity::class.java
-                TYPE_HTTP -> HttpSettingsActivity::class.java
-                TYPE_SS -> ShadowsocksSettingsActivity::class.java
-                TYPE_VMESS -> VMessSettingsActivity::class.java
-                TYPE_TROJAN -> TrojanSettingsActivity::class.java
-                TYPE_TROJAN_GO -> TrojanGoSettingsActivity::class.java
-                TYPE_MIERU -> MieruSettingsActivity::class.java
-                TYPE_NAIVE -> NaiveSettingsActivity::class.java
-                TYPE_HYSTERIA -> HysteriaSettingsActivity::class.java
-                TYPE_SSH -> SSHSettingsActivity::class.java
-                TYPE_WG -> WireGuardSettingsActivity::class.java
-                TYPE_TUIC -> TuicSettingsActivity::class.java
-                TYPE_SHADOWTLS -> ShadowTLSSettingsActivity::class.java
-                TYPE_ANYTLS -> AnyTLSSettingsActivity::class.java
-                TYPE_CHAIN -> ChainSettingsActivity::class.java
-                TYPE_CONFIG -> ConfigSettingActivity::class.java
-                else -> throw IllegalArgumentException()
-            }
-        ).apply {
-            putExtra(ProfileSettingsActivity.EXTRA_PROFILE_ID, id)
-            putExtra(ProfileSettingsActivity.EXTRA_IS_SUBSCRIPTION, isSubscription)
-        }
-    }
+    // 能力表对这个节点的选核判定（CoreSelection.kt）：core 列为手动值时只评估那个核心，自动时按偏好取第一个能
+    // 完整承载的核心。globalAllowInsecure 是全局「允许不安全」：构建取设置快照，编辑器取 DataStore 当前值
+    fun coreDecision(globalAllowInsecure: Boolean): CoreDecision =
+        decideCore(type, core, requireBean(), globalAllowInsecure)
 
     @androidx.room.Dao
     interface Dao {
@@ -485,14 +265,24 @@ data class ProxyEntity(
         @Query("select * from proxy_entities")
         fun getAll(): List<ProxyEntity>
 
-        @Query("SELECT id FROM proxy_entities WHERE groupId = :groupId ORDER BY userOrder")
-        fun getIdsByGroup(groupId: Long): List<Long>
+        @Query("SELECT id FROM proxy_entities")
+        fun allIds(): List<Long>
 
-        @Query("SELECT * FROM proxy_entities WHERE groupId = :groupId ORDER BY userOrder")
+        @Query("SELECT * FROM proxy_entities WHERE groupId = :groupId ORDER BY userOrder, id")
         fun getByGroup(groupId: Long): List<ProxyEntity>
 
-        @Query("SELECT * FROM proxy_entities WHERE id in (:proxyIds)")
-        fun getEntities(proxyIds: List<Long>): List<ProxyEntity>
+        @Query("SELECT id FROM proxy_entities WHERE groupId = :groupId")
+        fun getIdsByGroup(groupId: Long): List<Long>
+
+        // Room 会把每个 id 展开成一个参数；按旧版 SQLite 的 999 上限（SQLITE_MAX_VARIABLES）分批，并在同一事务中读取。
+        // IN 原本只返回唯一行且按主键遍历；先去重、排序再分批，保持跨批次的结果语义。
+        // 链成员的顺序和重复引用由调用方按原始 id 列表重建，不能在这里展开。
+        @Transaction
+        fun getEntities(proxyIds: List<Long>): List<ProxyEntity> =
+            proxyIds.distinct().sorted().chunked(SQLITE_MAX_VARIABLES).flatMap(::getEntitiesBatch)
+
+        @Query("SELECT * FROM proxy_entities WHERE id IN (:proxyIds) ORDER BY id")
+        fun getEntitiesBatch(proxyIds: List<Long>): List<ProxyEntity>
 
         @Query("SELECT COUNT(*) FROM proxy_entities WHERE groupId = :groupId")
         fun countByGroup(groupId: Long): Long
@@ -503,26 +293,70 @@ data class ProxyEntity(
         @Query("SELECT * FROM proxy_entities WHERE id = :proxyId")
         fun getById(proxyId: Long): ProxyEntity?
 
-        @Query("DELETE FROM proxy_entities WHERE id IN (:proxyId)")
-        fun deleteById(proxyId: Long): Int
+        @Query("SELECT EXISTS(SELECT 1 FROM proxy_entities WHERE id = :proxyId)")
+        fun exists(proxyId: Long): Boolean
 
-        @Query("DELETE FROM proxy_entities WHERE groupId = :groupId")
-        fun deleteByGroup(groupId: Long)
+        // 与 getEntities 相同，按 SQLITE_MAX_VARIABLES 个参数分批；结果顺序不保证，调用方按自己的 id 顺序重建。
+        @Transaction
+        fun getGroupRefs(proxyIds: List<Long>): List<ProxyGroupRef> =
+            proxyIds.distinct().chunked(SQLITE_MAX_VARIABLES).flatMap(::getGroupRefsBatch)
 
-        @Query("DELETE FROM proxy_entities WHERE groupId in (:groupId)")
-        fun deleteByGroup(groupId: LongArray)
+        @Query("SELECT id, groupId FROM proxy_entities WHERE id IN (:proxyIds)")
+        fun getGroupRefsBatch(proxyIds: List<Long>): List<ProxyGroupRef>
 
-        @Delete
-        fun deleteProxy(proxy: ProxyEntity): Int
+        @Transaction
+        fun deleteByIds(proxyIds: List<Long>): Int = proxyIds.chunked(SQLITE_MAX_VARIABLES).sumOf(::deleteByIdsBatch)
+
+        @Query("DELETE FROM proxy_entities WHERE id IN (:proxyIds)")
+        fun deleteByIdsBatch(proxyIds: List<Long>): Int
+
+        @Transaction
+        fun deleteByGroup(groupIds: List<Long>): Int = groupIds.chunked(SQLITE_MAX_VARIABLES).sumOf(::deleteByGroupBatch)
+
+        @Query("DELETE FROM proxy_entities WHERE groupId IN (:groupIds)")
+        fun deleteByGroupBatch(groupIds: List<Long>): Int
+
 
         @Delete
         fun deleteProxy(proxies: List<ProxyEntity>): Int
 
-        @Update
-        fun updateProxy(proxy: ProxyEntity): Int
+        // 没有整行 @Update：整行写回会把快照里的排序 / 流量 / 测试状态列覆盖掉别处刚写的值。
+        // 每一类列只走自己的写入口，归属见 ProxyEntityDaoContractTest
+        @Update(entity = ProxyEntity::class)
+        fun updateEditableFields(fields: ProxyEditableFields): Int
 
-        @Update
-        fun updateProxy(proxies: List<ProxyEntity>): Int
+        // 数据库为零的节点也可能有实时流量。事务返回清零时的成员和旧值，供界面刷新并通知后台。
+        @Transaction
+        fun clearGroupTraffic(groupId: Long): List<ProxyEntity> {
+            val profiles = getByGroup(groupId)
+            resetGroupTrafficColumns(groupId)
+            return profiles
+        }
+
+        @Query("UPDATE proxy_entities SET tx = 0, rx = 0, trafficEpoch = trafficEpoch + 1 WHERE groupId = :groupId")
+        fun resetGroupTrafficColumns(groupId: Long)
+
+        @Transaction
+        fun getTrafficEpochs(ids: List<Long>): List<TrafficClearEpoch> =
+            ids.chunked(SQLITE_MAX_VARIABLES).flatMap(::getTrafficEpochsBatch)
+
+        @Query("SELECT id, trafficEpoch FROM proxy_entities WHERE id IN (:ids)")
+        fun getTrafficEpochsBatch(ids: List<Long>): List<TrafficClearEpoch>
+
+        // 只有同一清零版本的增量可以入账，已取走但晚于清零提交的旧增量直接失效。
+        @Query("UPDATE proxy_entities SET tx = tx + :dtx, rx = rx + :drx WHERE id = :id AND trafficEpoch = :epoch")
+        fun addTraffic(id: Long, dtx: Long, drx: Long, epoch: Long): Int
+
+        @Query("UPDATE proxy_entities SET status = :status, ping = :ping, error = :error WHERE id = :id")
+        fun updateStatus(id: Long, status: Int, ping: Int, error: String?)
+
+        // userOrder only: drag-sort holds a stale snapshot, and a full-row
+        // @Update would roll back tx/rx persisted meanwhile by TrafficLooper
+        @Query("UPDATE proxy_entities SET userOrder = :order WHERE id = :id")
+        fun updateOrder(id: Long, order: Long)
+
+        @Query("UPDATE proxy_entities SET groupId = :groupId, userOrder = :order WHERE id = :id")
+        fun updateGroupAndOrder(id: Long, groupId: Long, order: Long): Int
 
         @Insert
         fun addProxy(proxy: ProxyEntity): Long

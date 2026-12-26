@@ -1,28 +1,26 @@
 #!/bin/bash
 
-chmod -R 777 .build 2>/dev/null
-rm -rf .build 2>/dev/null
+set -e
 
-if [ -z "$GOPATH" ]; then
-    GOPATH=$(go env GOPATH)
-fi
+chmod -R u+w .build 2>/dev/null || true
+rm -rf .build 2>/dev/null || true
 
-# Install gomobile
-if [ ! -f "$GOPATH/bin/gomobile-matsuri" ]; then
-    git clone https://github.com/MatsuriDayo/gomobile.git
-    pushd gomobile
-	git checkout origin/master2
-    pushd cmd
-    pushd gomobile
-    go install -v
-    popd
-    pushd gobind
-    go install -v
-    popd
-    popd
-    rm -rf gomobile
-    mv "$GOPATH/bin/gomobile" "$GOPATH/bin/gomobile-matsuri"
-    mv "$GOPATH/bin/gobind" "$GOPATH/bin/gobind-matsuri"
-fi
+source ../buildScript/init/env_gobin.sh
 
-GOBIND=gobind-matsuri gomobile-matsuri init
+# Install gomobile (vendored in ./gomobile, MatsuriDayo/gomobile @ master2).
+# Always reinstall: go install is cached and cheap, and this picks up vendored
+# source updates that the old [ ! -f ] guard would have kept stale forever.
+pushd gomobile
+pushd cmd
+pushd gomobile
+go install -v
+popd
+pushd gobind
+go install -v
+popd
+popd
+popd
+mv -f "$GOBIN_DIR/gomobile" "$GOBIN_DIR/gomobile-matsuri"
+mv -f "$GOBIN_DIR/gobind" "$GOBIN_DIR/gobind-matsuri"
+
+GOBIND=gobind-matsuri "$GOBIN_DIR/gomobile-matsuri" init

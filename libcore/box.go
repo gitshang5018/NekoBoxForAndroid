@@ -4,25 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"libcore/device"
 	"log"
-	"runtime"
-	"runtime/debug"
+	"net/http"
 	"strings"
 	"sync"
 
-	"github.com/matsuridayo/libneko/protect_server"
 	"github.com/matsuridayo/libneko/speedtest"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/boxapi"
-	"github.com/sagernet/sing-box/experimental/libbox/platform"
 	"github.com/sagernet/sing-box/protocol/group"
 
 	box "github.com/sagernet/sing-box"
-	"github.com/sagernet/sing-box/common/conntrack"
 	"github.com/sagernet/sing-box/common/dialer"
-	"github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/service"
 	"github.com/sagernet/sing/service/pause"
@@ -32,49 +26,51 @@ func init() {
 	dialer.DoNotSelectInterface = true
 }
 
+var mainInstanceAccess sync.Mutex
 var mainInstance *BoxInstance
 
-func VersionBox() string {
-	version := []string{
-		"sing-box: " + constant.Version,
-		runtime.Version() + "@" + runtime.GOOS + "/" + runtime.GOARCH,
-	}
+func getMainInstance() *BoxInstance {
+	mainInstanceAccess.Lock()
+	defer mainInstanceAccess.Unlock()
+	return mainInstance
+}
 
-	var tags string
-	debugInfo, loaded := debug.ReadBuildInfo()
-	if loaded {
-		for _, setting := range debugInfo.Settings {
-			switch setting.Key {
-			case "-tags":
-				tags = setting.Value
-			}
+func ResetAllConnections() {
+	defer device.DeferPanicToError("ResetAllConnections", nil)
+
+	// sing-box 1.13 移除了 conntrack，改由 ResetNetwork 关闭所有连接
+	if main := getMainInstance(); main != nil {
+		// getMainInstance 已释放 mainInstanceAccess，此处再取 main.access
+		// 不会与 Close 的 b.access -> mainInstanceAccess 加锁顺序死锁（同
+		// UrlTest）。ResetNetwork 期间持锁：对已关闭的 box 调用会在已关闭的
+		// 端点上执行 InterfaceUpdated，行为无保证
+		if main.lockIfOpen() {
+			main.Network().ResetNetwork(context.Background())
+			main.access.Unlock()
 		}
 	}
-
-	if tags != "" {
-		version = append(version, tags)
-	}
-
-	return strings.Join(version, "\n")
+	log.Println("Reset system connections done")
 }
 
-func ResetAllConnections(system bool) {
-	if system {
-		conntrack.Close()
-		log.Println("Reset system connections done")
-	} else {
-		log.Println("TODO: Reset user connections")
-	}
-}
+// BoxInstance lifecycle states, in the order they are reached.
+const (
+	boxNew = iota
+	boxStarted
+	boxClosed
+)
 
 type BoxInstance struct {
 	access sync.Mutex
 
 	*box.Box
+	// 创建 box 用的上下文：只给测试断言注册在其中的服务用，不影响任何行为
+	ctx    context.Context
 	cancel context.CancelFunc
 	state  int
 
-	v2api        *boxapi.SbV2rayServer
+	v2api *boxapi.SbV2rayServer
+	// 登记给路由的流量统计 tracker；运行时只经路由调用，留在实例上供测试直接驱动
+	statsTracker adapter.ConnectionTracker
 	selector     *group.Selector
 	pauseManager pause.Manager
 }
@@ -82,20 +78,32 @@ type BoxInstance struct {
 func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *BoxInstance, err error) {
 	defer device.DeferPanicToError("NewSingBoxInstance", func(err_ error) { err = err_ })
 
+	// custom CA and (in :bg) the geo assets must be in place before the box
+	// opens rule-sets and dials; see assetsReady
+	waitAssetsReady()
+
 	// create box context
 	ctx, cancel := context.WithCancel(context.Background())
+	// Cancel unless we hand the context off to a BoxInstance; covers every error return.
+	defer func() {
+		if b == nil {
+			cancel()
+		}
+	}()
 	ctx = box.Context(ctx,
 		nekoboxAndroidInboundRegistry(), nekoboxAndroidOutboundRegistry(), nekoboxAndroidEndpointRegistry(),
 		nekoboxAndroidDNSTransportRegistry(localTransport), nekoboxAndroidServiceRegistry(),
+		nekoboxAndroidCertificateProviderRegistry(),
 	)
 	ctx = service.ContextWithDefaultRegistry(ctx)
-	service.MustRegister[platform.Interface](ctx, boxPlatformInterfaceInstance)
+	service.MustRegister[adapter.PlatformInterface](ctx, boxPlatformInterfaceInstance)
+	registerNoNetworkPauseManager(ctx)
 
 	// parse options
 	var options option.Options
 	err = options.UnmarshalJSONContext(ctx, []byte(config))
 	if err != nil {
-		return nil, fmt.Errorf("decode config: %v", err)
+		return nil, fmt.Errorf("decode config: %w", err)
 	}
 
 	// create box
@@ -105,12 +113,12 @@ func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *Box
 		PlatformLogWriter: boxPlatformLogWriter,
 	})
 	if err != nil {
-		cancel()
-		return nil, fmt.Errorf("create service: %v", err)
+		return nil, fmt.Errorf("create service: %w", err)
 	}
 
 	b = &BoxInstance{
 		Box:          instance,
+		ctx:          ctx,
 		cancel:       cancel,
 		pauseManager: service.FromContext[pause.Manager](ctx),
 	}
@@ -125,14 +133,33 @@ func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *Box
 	return b, nil
 }
 
+// lockIfOpen takes b.access unless the instance is already closed; on false
+// the lock is not held and the caller has nothing to do. The state check has
+// to happen under the lock, otherwise a concurrent Close can tear the box
+// down between the check and whatever the caller does with it.
+func (b *BoxInstance) lockIfOpen() bool {
+	b.access.Lock()
+	if b.state == boxClosed {
+		b.access.Unlock()
+		return false
+	}
+	return true
+}
+
 func (b *BoxInstance) Start() (err error) {
 	b.access.Lock()
 	defer b.access.Unlock()
 
 	defer device.DeferPanicToError("box.Start", func(err_ error) { err = err_ })
 
-	if b.state == 0 {
-		b.state = 1
+	if b.state == boxNew {
+		b.state = boxStarted
+		// Box.Start closes the box itself when it fails, so a retry on this
+		// instance is pointless; the state stays boxStarted on purpose so that
+		// Close()
+		// still cancels the context and drops the main-instance reference.
+		// PostStart 那次因 interfaceMonitorStub 而起的 NetworkPause 已被
+		// noNetworkPauseManager 吞掉（见 pause.go），不需要再补发 NetworkWake
 		return b.Box.Start()
 	}
 	return errors.New("already started")
@@ -145,49 +172,81 @@ func (b *BoxInstance) Close() (err error) {
 	defer device.DeferPanicToError("box.Close", func(err_ error) { err = err_ })
 
 	// no double close
-	if b.state == 2 {
+	if b.state == boxClosed {
 		return nil
 	}
-	b.state = 2
+	b.state = boxClosed
 
 	// clear main instance
+	mainInstanceAccess.Lock()
 	if mainInstance == b {
 		mainInstance = nil
 		goServeProtect(false)
 	}
+	mainInstanceAccess.Unlock()
 
 	// close box
-	if b.cancel != nil {
-		b.cancel()
-	}
-	if b.Box != nil {
-		b.Box.Close()
-	}
-
-	return nil
+	b.cancel()
+	return b.Box.Close()
 }
 
 func (b *BoxInstance) Sleep() {
+	defer device.DeferPanicToError("box.Sleep", nil)
+
+	// 与 SetV2rayStats 等兄弟方法一致：box 已关闭时不再 emit pause 事件
+	if !b.lockIfOpen() {
+		return
+	}
+	defer b.access.Unlock()
+
 	if b.pauseManager != nil {
 		b.pauseManager.DevicePause()
 	}
-	// _ = b.Box.Router().ResetNetwork()
 }
 
 func (b *BoxInstance) Wake() {
+	defer device.DeferPanicToError("box.Wake", nil)
+
+	// 同 Sleep：box 已关闭时不再 emit pause 事件
+	if !b.lockIfOpen() {
+		return
+	}
+	defer b.access.Unlock()
+
 	if b.pauseManager != nil {
 		b.pauseManager.DeviceWake()
 	}
 }
 
 func (b *BoxInstance) SetAsMain() {
+	defer device.DeferPanicToError("box.SetAsMain", nil)
+
+	// b.access -> mainInstanceAccess is the same lock order as Close.
+	if !b.lockIfOpen() {
+		return
+	}
+	defer b.access.Unlock()
+	mainInstanceAccess.Lock()
+	defer mainInstanceAccess.Unlock()
 	mainInstance = b
 	goServeProtect(true)
 }
 
-func (b *BoxInstance) SetV2rayStats(outbounds string) {
-	b.access.Lock()
+// SetV2rayStats 装上流量统计服务，只能在 Start 之前调用（ProxyInstance.launch）：
+// 上游 Router.trackers 没有锁，启动后再 AppendTracker 会与路由并发读 trackers
+// ignoredInbounds 按行列出映射入站：它们承载外核的第二段连接，不重复计入应用的节点累计与速度。
+func (b *BoxInstance) SetV2rayStats(outbounds string, ignoredInbounds string) {
+	defer device.DeferPanicToError("box.SetV2rayStats", nil)
+
+	if !b.lockIfOpen() {
+		return
+	}
 	defer b.access.Unlock()
+
+	if b.state != boxNew {
+		log.Println("SetV2rayStats after Start ignored")
+		return
+	}
 	if b.v2api != nil {
 		log.Println("duplicate call of SetV2rayStats")
 		return
@@ -196,54 +255,69 @@ func (b *BoxInstance) SetV2rayStats(outbounds string) {
 		Enabled:   true,
 		Outbounds: strings.Split(outbounds, "\n"),
 	})
-	b.Box.Router().AppendTracker(b.v2api.StatsService())
+	// StatsService 在服务未启用时返回 nil；AppendTracker 不拒绝 nil，
+	// 装进去后第一条路由的连接就会 panic
+	if tracker := b.v2api.StatsService(); tracker != nil {
+		b.statsTracker = newTrafficTracker(tracker, strings.Split(ignoredInbounds, "\n"))
+		b.Box.Router().AppendTracker(b.statsTracker)
+	}
 }
 
 func (b *BoxInstance) QueryStats(tag, direct string) int64 {
+	defer device.DeferPanicToError("box.QueryStats", nil)
+
+	if !b.lockIfOpen() {
+		return 0
+	}
+	defer b.access.Unlock()
+
 	if b.v2api == nil {
 		return 0
 	}
-	return b.v2api.QueryStats(fmt.Sprintf("outbound>>>%s>>>traffic>>>%s", tag, direct))
+	return b.v2api.QueryStats("outbound>>>" + tag + ">>>traffic>>>" + direct)
 }
 
+// SelectOutbound 必须保持无锁，不能改用 lockIfOpen：selector 切换时同步回调
+// nekoutils.Selector_OnProxySelected → Kotlin NativeInterface → Libcore.resetAllConnections，
+// 后者在同一线程上 lockIfOpen 取 b.access，这里持锁会自死锁
 func (b *BoxInstance) SelectOutbound(tag string) bool {
+	defer device.DeferPanicToError("box.SelectOutbound", nil)
+
 	if b.selector != nil {
 		return b.selector.SelectOutbound(tag)
 	}
 	return false
 }
 
-func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err error) {
-	defer device.DeferPanicToError("box.UrlTest", func(err_ error) { err = err_ })
+// newProxyHttpClient builds a client dialing through b. It holds b.access across the
+// whole build: a concurrent Close could otherwise tear the box down between the state
+// check and CreateProxyHttpClient, panicking inside it.
+func (b *BoxInstance) newProxyHttpClient() (*http.Client, error) {
+	if !b.lockIfOpen() {
+		return nil, errors.New("instance is closed")
+	}
+	defer b.access.Unlock()
+	// HTTP 直拨没有映射入站；boxapi 使用具体统计类型按直拨方向计数，仍传原始 tracker。
 	var connectionTracker adapter.ConnectionTracker
-	// test i
-	if i != nil {
-		if i.v2api != nil {
-			connectionTracker = i.v2api.StatsService()
-		}
-		return speedtest.UrlTest(boxapi.CreateProxyHttpClient(i.Box, connectionTracker), link, timeout, speedtest.UrlTestStandard_RTT)
+	if b.v2api != nil {
+		connectionTracker = b.v2api.StatsService()
 	}
-	// test direct
-	if mainInstance == nil {
-		return speedtest.UrlTest(boxapi.CreateProxyHttpClient(nil, nil), link, timeout, speedtest.UrlTestStandard_RTT)
-	}
-	// test mainInstance
-	if mainInstance.v2api != nil {
-		connectionTracker = mainInstance.v2api.StatsService()
-	}
-	return speedtest.UrlTest(boxapi.CreateProxyHttpClient(mainInstance.Box, connectionTracker), link, timeout, speedtest.UrlTestStandard_RTT)
+	return boxapi.CreateProxyHttpClient(b.Box, connectionTracker), nil
 }
 
-var protectCloser io.Closer
-
-func goServeProtect(start bool) {
-	if protectCloser != nil {
-		protectCloser.Close()
-		protectCloser = nil
+func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err error) {
+	defer device.DeferPanicToError("box.UrlTest", func(err_ error) { err = err_ })
+	if i == nil {
+		// test mainInstance, or direct when there is none (getMainInstance released
+		// mainInstanceAccess already, so taking i.access below cannot deadlock
+		// against Close's b.access -> mainInstanceAccess order)
+		if i = getMainInstance(); i == nil {
+			return speedtest.UrlTest(boxapi.CreateProxyHttpClient(nil, nil), link, timeout, speedtest.UrlTestStandard_RTT)
+		}
 	}
-	if start {
-		protectCloser = protect_server.ServeProtect("protect_path", false, 0, func(fd int) {
-			intfBox.AutoDetectInterfaceControl(int32(fd))
-		})
+	httpClient, err := i.newProxyHttpClient()
+	if err != nil {
+		return 0, err
 	}
+	return speedtest.UrlTest(httpClient, link, timeout, speedtest.UrlTestStandard_RTT)
 }

@@ -20,39 +20,20 @@
 
 package io.nekohasekai.sagernet.ui
 
-import android.app.Activity
-import android.content.pm.ShortcutManager
-import android.os.Build
 import android.os.Bundle
-import androidx.core.content.getSystemService
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
-import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.bg.stateOrStopped
 
-class QuickEnableShortcut : Activity(), SagerConnection.Callback {
-    private val connection = SagerConnection(SagerConnection.CONNECTION_ID_SHORTCUT)
-
+class QuickEnableShortcut : ServiceShortcutActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        connection.connect(this, this)
-        if (Build.VERSION.SDK_INT >= 25) {
-            getSystemService<ShortcutManager>()!!.reportShortcutUsed("enable")
-        }
+        if (connectOrFinish()) reportShortcutUsed("enable")
     }
 
     override fun onServiceConnected(service: ISagerNetService) {
-        val state = BaseService.State.values()[service.state]
-        if (state == BaseService.State.Stopped) {
-            SagerNet.startService()
-        }
+        if (service.stateOrStopped == BaseService.State.Stopped) SagerNet.startService()
         finish()
-    }
-
-    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {}
-
-    override fun onDestroy() {
-        connection.disconnect(this)
-        super.onDestroy()
     }
 }

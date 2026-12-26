@@ -2,7 +2,9 @@ package libcore
 
 import (
 	"fmt"
-	"path/filepath"
+	"io"
+	"libcore/device"
+	"os"
 
 	geosites "github.com/sagernet/sing-box/common/geosite"
 	C "github.com/sagernet/sing-box/constant"
@@ -10,18 +12,27 @@ import (
 	"github.com/sagernet/sing-box/option"
 )
 
-type geosite struct {
-	geositeReader *geosites.Reader
+// openGeoSite opens a sing-geosite database. The reader keeps reading from
+// the file, so the file is what invalidation closes.
+func openGeoSite(path string) (reader *geosites.Reader, closer io.Closer, err error) {
+	defer device.DeferPanicToError("openGeoSite", func(err_ error) { err = err_ })
+
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	reader, _, err = geosites.NewReader(file)
+	if err != nil {
+		file.Close()
+		return nil, nil, err
+	}
+	return reader, file, nil
 }
 
-func (g *geosite) Open(path string) error {
-	geositeReader, _, err := geosites.Open(path)
-	g.geositeReader = geositeReader
-	return err
-}
+func geositeRulesFrom(reader *geosites.Reader, code string) (rules []option.HeadlessRule, err error) {
+	defer device.DeferPanicToError("geositeRulesFrom", func(err_ error) { err = err_ })
 
-func (g *geosite) Rules(code string) ([]option.HeadlessRule, error) {
-	sourceSet, err := g.geositeReader.Read(code)
+	sourceSet, err := reader.Read(code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read geosite code %s :%w", code, err)
 	}
@@ -43,12 +54,17 @@ func (g *geosite) Rules(code string) ([]option.HeadlessRule, error) {
 	}, nil
 }
 
+// See geoCache for the caching rationale. Codes are matched exactly.
+var geositeCache = geoCache[*geosites.Reader]{
+	dbName: geositeDat,
+	open:   openGeoSite,
+	load:   geositeRulesFrom,
+}
+
+func geositeRules(code string) ([]option.HeadlessRule, error) {
+	return geositeCache.rules(code)
+}
+
 func init() {
-	nekoutils.GetGeoSiteHeadlessRules = func(name string) ([]option.HeadlessRule, error) {
-		g := new(geosite)
-		if err := g.Open(filepath.Join(externalAssetsPath, "geosite.db")); err != nil {
-			return nil, err
-		}
-		return g.Rules(name)
-	}
+	nekoutils.GetGeoSiteHeadlessRules = geositeRules
 }

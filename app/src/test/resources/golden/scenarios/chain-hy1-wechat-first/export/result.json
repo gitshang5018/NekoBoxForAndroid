@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "exportName": "profiles.txt",
+  "dynamic": {
+    "ports": [
+      43097
+    ],
+    "paths": [
+      "/data/user/0/moe.nb4a.debug/cache/hysteria_7664088772904414013.ca"
+    ],
+    "secrets": []
+  }
+}

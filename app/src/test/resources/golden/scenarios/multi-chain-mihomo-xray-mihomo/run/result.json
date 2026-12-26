@@ -1,0 +1,64 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {},
+    "trafficMap": {
+      "proxy": [
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-multi-cm-ss",
+      "outbound[1]": "golden-multi-cm-mihomo-2",
+      "outbound[2]": "golden-multi-cm-xray",
+      "outbound[3]": "golden-multi-cm-mihomo-1"
+    },
+    "boxTagNames": {
+      "c-0-3": "golden-multi-cm-xray",
+      "c-0-4": "golden-multi-cm-mihomo-2",
+      "g-2": "golden-multi-cm-mihomo-1",
+      "proxy": "golden-multi-cm-ss"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 3,
+          "port": 33867,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 35865,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "u602c669a975f7d88",
+            "password": "p0781e4a75dae27ce84661c69b99505a1"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      33867,
+      35865
+    ],
+    "paths": [],
+    "secrets": [
+      "u602c669a975f7d88",
+      "p0781e4a75dae27ce84661c69b99505a1"
+    ]
+  }
+}

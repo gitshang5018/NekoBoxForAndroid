@@ -1,13 +1,11 @@
 package moe.matsuri.nb4a.utils
 
 import android.content.Context
-import android.content.Intent
-import androidx.core.content.FileProvider
-import io.nekohasekai.sagernet.BuildConfig
-import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.shareDir
+import io.nekohasekai.sagernet.ktx.shareFile
 import io.nekohasekai.sagernet.ktx.use
 import io.nekohasekai.sagernet.utils.CrashHandler
 import java.io.File
@@ -16,12 +14,15 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 object SendLog {
-    // Create full log and send
-    fun sendLog(context: Context, title: String) {
+    fun prepareLog(title: String): File {
+        // 必须建在 shareDir：FileProvider 只暴露该目录，目录外的文件 shareFile 会抛
+        // IllegalArgumentException；shareFile 同时清掉上一次分享的残留。旧版本建在
+        // cacheDir/log/ 且从不清理，顺手删掉
+        File(app.cacheDir, "log").deleteRecursively()
         val logFile = File.createTempFile(
             "$title ",
             ".log",
-            File(app.cacheDir, "log").also { it.mkdirs() })
+            app.shareDir.also { it.mkdirs() })
 
         var report = CrashHandler.buildReportHeader()
 
@@ -30,11 +31,15 @@ object SendLog {
         logFile.writeText(report)
 
         try {
-            Runtime.getRuntime().exec(arrayOf("logcat", "-d")).inputStream.use(
-                FileOutputStream(
-                    logFile, true
-                )
-            )
+            // destroy() in a finally: "logcat -d" exits on its own, but the
+            // Process still holds its stderr/stdin fds until it is destroyed,
+            // and every log export used to leak one set
+            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d"))
+            try {
+                process.inputStream.use(FileOutputStream(logFile, true))
+            } finally {
+                process.destroy()
+            }
             logFile.appendText("\n")
         } catch (e: IOException) {
             Logs.w(e)
@@ -44,18 +49,14 @@ object SendLog {
         logFile.appendText("\n")
         logFile.appendBytes(getNekoLog(0))
 
-        context.startActivity(
-            Intent.createChooser(
-                Intent(Intent.ACTION_SEND).setType("text/x-log")
-                    .setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    .putExtra(
-                        Intent.EXTRA_STREAM, FileProvider.getUriForFile(
-                            context, BuildConfig.APPLICATION_ID + ".cache", logFile
-                        )
-                    ), context.getString(R.string.abc_shareactionprovider_share_with)
-            )
-        )
+        // Native cores and logcat bypass the Kotlin logging call sites. Apply
+        // the same redaction to the complete report before granting access.
+        logFile.writeText(Util.redactSecrets(logFile.readText()))
+
+        return logFile
     }
+
+    fun shareLog(context: Context, logFile: File) = context.shareFile(logFile, "text/x-log")
 
     // Get log bytes from neko.log
     fun getNekoLog(max: Long): ByteArray {
@@ -65,11 +66,15 @@ object SendLog {
                 "neko.log"
             )
             val len = file.length()
-            val stream = FileInputStream(file)
-            if (max in 1 until len) {
-                stream.skip(len - max) // TODO string?
+            FileInputStream(file).use { stream ->
+                // 在 use() 里定位：定位抛异常时 fd 也会关掉；position() 准确落点，skip() 可能少跳。
+                // 从中间读时起点可能落在一行或一个多字节字符的中间，日志页解码后首行不完整、首字符可能是替换符，
+                // 只影响第一行，不处理
+                if (max in 1 until len) {
+                    stream.channel.position(len - max)
+                }
+                stream.readBytes()
             }
-            stream.use { it.readBytes() }
         } catch (e: Exception) {
             e.stackTraceToString().toByteArray()
         }

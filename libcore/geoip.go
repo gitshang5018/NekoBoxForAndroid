@@ -2,8 +2,8 @@ package libcore
 
 import (
 	"fmt"
-	"net"
-	"path/filepath"
+	"io"
+	"libcore/device"
 	"strings"
 
 	"github.com/oschwald/maxminddb-golang"
@@ -12,43 +12,42 @@ import (
 	"github.com/sagernet/sing-box/option"
 )
 
-type geoip struct {
-	geoipReader *maxminddb.Reader
+// openGeoIP opens a sing-geoip database; the reader is its own closer.
+func openGeoIP(path string) (reader *maxminddb.Reader, closer io.Closer, err error) {
+	defer device.DeferPanicToError("openGeoIP", func(err_ error) { err = err_ })
+
+	reader, err = maxminddb.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return reader, reader, nil
 }
 
-func (g *geoip) Open(path string) error {
-	geoipReader, err := maxminddb.Open(path)
-	g.geoipReader = geoipReader
-	return err
-}
+func geoipRulesFrom(reader *maxminddb.Reader, countryCode string) (rules []option.HeadlessRule, err error) {
+	defer device.DeferPanicToError("geoipRulesFrom", func(err_ error) { err = err_ })
 
-func (g *geoip) Rules(countryCode string) ([]option.HeadlessRule, error) {
-	networks := g.geoipReader.Networks(maxminddb.SkipAliasedNetworks)
-	countryMap := make(map[string][]*net.IPNet)
-	var (
-		ipNet           *net.IPNet
-		nextCountryCode string
-		err             error
-	)
+	// countryCode 已由 geoipCache.normalize 转成小写
+	networks := reader.Networks(maxminddb.SkipAliasedNetworks)
+	var cidrs []string
+	var nextCountryCode string
 	for networks.Next() {
-		ipNet, err = networks.Network(&nextCountryCode)
+		ipNet, err := networks.Network(&nextCountryCode)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get network: %w", err)
 		}
-		countryMap[nextCountryCode] = append(countryMap[nextCountryCode], ipNet)
+		// A rule only needs its own country. Do not retain all other
+		// networks in a map on every rule-set load.
+		if nextCountryCode == countryCode {
+			cidrs = append(cidrs, ipNet.String())
+		}
 	}
-
-	ipNets := countryMap[strings.ToLower(countryCode)]
-
-	if len(ipNets) == 0 {
+	if err := networks.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate networks: %w", err)
+	}
+	if len(cidrs) == 0 {
 		return nil, fmt.Errorf("no networks found for country code: %s", countryCode)
 	}
-
-	var headlessRule option.DefaultHeadlessRule
-	headlessRule.IPCIDR = make([]string, 0, len(ipNets))
-	for _, cidr := range ipNets {
-		headlessRule.IPCIDR = append(headlessRule.IPCIDR, cidr.String())
-	}
+	headlessRule := option.DefaultHeadlessRule{IPCIDR: cidrs}
 
 	return []option.HeadlessRule{
 		{
@@ -58,13 +57,19 @@ func (g *geoip) Rules(countryCode string) ([]option.HeadlessRule, error) {
 	}, nil
 }
 
+// See geoCache for the caching rationale. Country codes are matched
+// case-insensitively.
+var geoipCache = geoCache[*maxminddb.Reader]{
+	dbName:    geoipDat,
+	open:      openGeoIP,
+	normalize: strings.ToLower,
+	load:      geoipRulesFrom,
+}
+
+func geoipRules(countryCode string) ([]option.HeadlessRule, error) {
+	return geoipCache.rules(countryCode)
+}
+
 func init() {
-	nekoutils.GetGeoIPHeadlessRules = func(name string) ([]option.HeadlessRule, error) {
-		g := new(geoip)
-		if err := g.Open(filepath.Join(externalAssetsPath, "geoip.db")); err != nil {
-			return nil, err
-		}
-		defer g.geoipReader.Close()
-		return g.Rules(name)
-	}
+	nekoutils.GetGeoIPHeadlessRules = geoipRules
 }

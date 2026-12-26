@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.ktx
 
 import com.google.gson.JsonParser
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.Serializable
 import io.nekohasekai.sagernet.fmt.http.parseHttp
@@ -8,19 +9,24 @@ import io.nekohasekai.sagernet.fmt.hysteria.parseHysteria1
 import io.nekohasekai.sagernet.fmt.hysteria.parseHysteria2
 import io.nekohasekai.sagernet.fmt.naive.parseNaive
 import io.nekohasekai.sagernet.fmt.parseUniversal
+import io.nekohasekai.sagernet.fmt.filterValidEndpoint
 import io.nekohasekai.sagernet.fmt.shadowsocks.parseShadowsocks
 import io.nekohasekai.sagernet.fmt.socks.parseSOCKS
 import io.nekohasekai.sagernet.fmt.trojan.parseTrojan
 import io.nekohasekai.sagernet.fmt.tuic.parseTuic
 import io.nekohasekai.sagernet.fmt.trojan_go.parseTrojanGo
+import io.nekohasekai.sagernet.fmt.v2ray.UnsupportedTransportException
 import io.nekohasekai.sagernet.fmt.v2ray.parseV2Ray
 import moe.matsuri.nb4a.proxy.anytls.parseAnytls
 import moe.matsuri.nb4a.utils.JavaUtil.gson
 import moe.matsuri.nb4a.utils.Util
 import okhttp3.HttpUrl
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
+
+// 标准 UUID：vmess/vless 的 uuid 与 tuic v5 的用户名都按这个判别
+val uuidRegex =
+    Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 // JSON & Base64
 
@@ -40,27 +46,6 @@ inline fun JSONArray.forEach(action: (Int, Any) -> Unit) {
     for (i in 0 until this.length()) {
         action(i, this[i])
     }
-}
-
-inline fun JSONObject.forEach(action: (String, Any) -> Unit) {
-    for (k in this.keys()) {
-        action(k, this.get(k))
-    }
-}
-
-fun isJsonObjectValid(j: Any): Boolean {
-    if (j is JSONObject) return true
-    if (j is JSONArray) return true
-    try {
-        JSONObject(j as String)
-    } catch (ex: JSONException) {
-        try {
-            JSONArray(j)
-        } catch (ex1: JSONException) {
-            return false
-        }
-    }
-    return true
 }
 
 // wtf hutool
@@ -103,41 +88,57 @@ fun String.decodeBase64UrlSafe(): String {
 
 class SubscriptionFoundException(val link: String) : RuntimeException()
 
-suspend fun parseProxies(text: String): List<AbstractBean> {
+private val httpLinkRegex = "(http|https)://.*".toRegex()
+
+internal fun profileLinkParsers(globalAllowInsecure: () -> Boolean): Map<String, (String) -> AbstractBean> = mapOf(
+    "sn" to { link -> parseUniversal(link, globalAllowInsecure) },
+    "socks" to ::parseSOCKS,
+    "socks4" to ::parseSOCKS,
+    "socks4a" to ::parseSOCKS,
+    "socks5" to ::parseSOCKS,
+    "vmess" to ::parseV2Ray,
+    "vless" to ::parseV2Ray,
+    "trojan" to ::parseTrojan,
+    "trojan-go" to ::parseTrojanGo,
+    "ss" to ::parseShadowsocks,
+    "naive+https" to ::parseNaive,
+    "naive+quic" to ::parseNaive,
+    "hysteria" to ::parseHysteria1,
+    "hysteria2" to ::parseHysteria2,
+    "hy2" to ::parseHysteria2,
+    "tuic" to ::parseTuic,
+    "anytls" to ::parseAnytls,
+)
+
+// globalAllowInsecure：全局「允许不安全」，只在遇到 K1 之前生成的通用链接时读一次（标注见 parseUniversal）
+suspend fun parseProxies(
+    text: String,
+    globalAllowInsecure: () -> Boolean = { DataStore.globalAllowInsecure },
+): List<AbstractBean> {
     val links = text.split('\n').flatMap { it.trim().split(' ') }
     val linksByLine = text.split('\n').map { it.trim() }
 
     val entities = ArrayList<AbstractBean>()
     val entitiesByLine = ArrayList<AbstractBean>()
+    // 第一条因传输方式不支持被拒的链接，一个节点都没解析出来时报给调用方
+    var unsupportedTransport: UnsupportedTransportException? = null
+    // 第一条既不是代理链接的 http(s) 链接对应的 clash 导入链接。它只在整批没有任何节点时才报给调用方：
+    // 同一批里有节点时，一行订阅页链接 / 说明链接不能让已解析出的节点整批作废。两遍切分共用同一个变量，保留最先遇到的
+    var nonProxyHttpLink: String? = null
+
+    val global by lazy(globalAllowInsecure)
+    val linkParsers = profileLinkParsers { global }
 
     fun String.parseLink(entities: ArrayList<AbstractBean>) {
         if (startsWith("clash://install-config?") || startsWith("sn://subscription?")) {
             throw SubscriptionFoundException(this)
         }
 
-        if (startsWith("sn://")) {
-            Logs.d("Try parse universal link: $this")
-            runCatching {
-                entities.add(parseUniversal(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("socks://") || startsWith("socks4://") || startsWith("socks4a://") || startsWith(
-                "socks5://"
-            )
-        ) {
-            Logs.d("Try parse socks link: $this")
-            runCatching {
-                entities.add(parseSOCKS(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (matches("(http|https)://.*".toRegex())) {
-            Logs.d("Try parse http link: $this")
+        if (matches(httpLinkRegex)) {
             runCatching {
                 entities.add(parseHttp(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Proxy link rejected: ${it.javaClass.simpleName}")
                 val clashUrl = HttpUrl.Builder()
                     .scheme("https")
                     .host("install-config")
@@ -145,77 +146,20 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
                     .build()
                     .toString()
                     .replaceFirst("https://", "clash://")
-                throw (SubscriptionFoundException(clashUrl))
+                if (nonProxyHttpLink == null) nonProxyHttpLink = clashUrl
             }
-        } else if (startsWith("vmess://")) {
-            Logs.d("Try parse v2ray link: $this")
-            runCatching {
-                entities.add(parseV2Ray(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("vless://")) {
-            Logs.d("Try parse vless link: $this")
-            runCatching {
-                entities.add(parseV2Ray(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("trojan://")) {
-            Logs.d("Try parse trojan link: $this")
-            runCatching {
-                entities.add(parseTrojan(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("trojan-go://")) {
-            Logs.d("Try parse trojan-go link: $this")
-            runCatching {
-                entities.add(parseTrojanGo(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("ss://")) {
-            Logs.d("Try parse shadowsocks link: $this")
-            runCatching {
-                entities.add(parseShadowsocks(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("naive+")) {
-            Logs.d("Try parse naive link: $this")
-            runCatching {
-                entities.add(parseNaive(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("hysteria://")) {
-            Logs.d("Try parse hysteria1 link: $this")
-            runCatching {
-                entities.add(parseHysteria1(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("hysteria2://") || startsWith("hy2://")) {
-            Logs.d("Try parse hysteria2 link: $this")
-            runCatching {
-                entities.add(parseHysteria2(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("tuic://")) {
-            Logs.d("Try parse TUIC link: $this")
-            runCatching {
-                entities.add(parseTuic(this))
-            }.onFailure {
-                Logs.w(it)
-            }
-        } else if (startsWith("anytls://")) {
-            Logs.d("Try parse anytls link: $this")
-            runCatching {
-                entities.add(parseAnytls(this))
-            }.onFailure {
-                Logs.w(it)
+            return
+        }
+
+        val separator = indexOf("://")
+        if (separator < 0) return
+        val parse = linkParsers[substring(0, separator)] ?: return
+        runCatching {
+            entities.add(parse(this))
+        }.onFailure {
+            Logs.w("Proxy link rejected: ${it.javaClass.simpleName}")
+            if (it is UnsupportedTransportException && unsupportedTransport == null) {
+                unsupportedTransport = it
             }
         }
     }
@@ -223,20 +167,29 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
     for (link in links) {
         link.parseLink(entities)
     }
-    for (link in linksByLine) {
-        link.parseLink(entitiesByLine)
-    }
-//    var isBadLink = false
-    if (entities.onEach { it.initializeDefaultValues() }.size == entitiesByLine.onEach { it.initializeDefaultValues() }.size) run test@{
-        entities.forEachIndexed { index, bean ->
-            val lineBean = entitiesByLine[index]
-            if (bean == lineBean && bean.displayName() != lineBean.displayName()) {
-//                isBadLink = true
-                return@test
-            }
+    // 没有一行含空格时两种切分完全相同，第二遍只会解析出同样的节点，直接复用第一遍
+    val sameSplit = linksByLine == links
+    if (!sameSplit) {
+        for (link in linksByLine) {
+            link.parseLink(entitiesByLine)
         }
     }
-    return if (entities.size > entitiesByLine.size) entities else entitiesByLine
+    // 端点校验必须在 initializeDefaultValues 之前：缺省会被填成
+    // 127.0.0.1:1080，之后就验不出缺失；坏节点丢弃，不拖垮整批。
+    // 两份候选各自过滤后比大小，只归一化胜出的那份（两份是不同的 bean 实例）
+    val validEntities = entities.filterValidEndpoint()
+    val validEntitiesByLine =
+        if (sameSplit) validEntities else entitiesByLine.filterValidEndpoint()
+    val result =
+        if (validEntities.size > validEntitiesByLine.size) validEntities else validEntitiesByLine
+    // 有节点时坏链接照旧跳过；一个都没有时，先报出非代理 http(s) 链接（按订阅链接导入，与逐行立即抛出时的优先级一致），
+    // 再报传输方式不支持，不变成笼统的「没找到节点」
+    if (result.isEmpty()) {
+        nonProxyHttpLink?.let { throw SubscriptionFoundException(it) }
+        unsupportedTransport?.let { throw it }
+    }
+    result.forEach { it.initializeDefaultValues() }
+    return result
 }
 
 fun <T : Serializable> T.applyDefaultValues(): T {

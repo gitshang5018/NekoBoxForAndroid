@@ -1,478 +1,195 @@
 <resources>
-    <!-- Base application theme. -->
-    <style name="Theme.SagerNet" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="actionBarStyle">@style/Widget.MaterialComponents.ActionBar.Solid</item>
-        <item name="actionModeCloseDrawable">@drawable/ic_navigation_close</item>
-        <item name="colorButtonNormal">?colorAccent</item>
-        <item name="android:navigationBarColor">?colorPrimaryDark</item>
-        <item name="colorPrimary">@color/material_pink_500</item>
-        <item name="colorPrimaryDark">@color/material_pink_700</item>
-        <item name="colorAccent">@color/material_pink_accent_200</item>
+    <!-- 应用基础主题 -->
+    <style name="Theme.SagerNet" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- 颜色角色由各主题的样式提供（themes_m3.xml，生成）。
+             M3 主题默认 colorAccent = ?colorSecondary，开关、设置分类标题、AppCompat 的 Colored 按钮
+             都按它着色；secondary 取旧版强调色的可读色阶 -->
+        <item name="colorAccent">?attr/colorSecondary</item>
 
-        <item name="colorMaterial100">@color/material_pink_100</item>
-        <item name="colorMaterial300">@color/material_pink_300</item>
+        <!-- 自定义颜色属性都指向 M3 角色，随所选主题与日夜切换 -->
+        <item name="primaryOrTextPrimary">?attr/colorPrimary</item>
+        <item name="fabColorBackground">?attr/colorPrimaryContainer</item>
+        <item name="fabColorForeground">?attr/colorOnPrimaryContainer</item>
+        <item name="selectedColorPrimary">?attr/colorPrimary</item>
+        <!-- 顶部栏用旧版主色，文字、图标和分组标签用对应前景色；黑主题的连接按钮另取灰色 -->
+        <item name="appBarColor">?attr/colorPrimaryContainer</item>
+        <item name="appBarLayoutStyle">@style/Widget.SagerNet.AppBarLayout</item>
+        <item name="toolbarStyle">@style/Widget.SagerNet.Toolbar</item>
+        <item name="tabStyle">@style/Widget.SagerNet.TabLayout</item>
+        <!-- 连接按钮呼吸叠层的时长（ms）：M3 没有对应档位，两个基础主题取同一值 -->
+        <item name="serviceBreathPeriod">1400</item>
+        <item name="serviceBreathStep">66</item>
+        <item name="serviceBreathFade">300</item>
+        <item name="actionBarTheme">@style/ThemeOverlay.SagerNet.Toolbar</item>
+        <!-- 文字与控件默认色走主题角色（res/color/theme_text_*）：M3 主题把它们指向固定的基线中性色，
+             不随所选主题变；这里改成 onSurface / onSurfaceVariant 的状态列表，禁用态 alpha 照 M3 -->
+        <item name="android:textColorPrimary">@color/theme_text_primary</item>
+        <item name="android:textColorSecondary">@color/theme_text_secondary</item>
+        <item name="android:textColorTertiary">@color/theme_text_secondary</item>
+        <item name="android:textColorHint">@color/theme_text_hint</item>
+        <item name="android:textColorPrimaryDisableOnly">@color/theme_text_primary_disable_only</item>
+        <item name="android:textColorAlertDialogListItem">@color/theme_text_primary</item>
+        <item name="colorControlNormal">@color/theme_text_secondary</item>
+        <!-- 设置页的开关用 M3 MaterialSwitch（见 PreferenceThemeOverlay.SagerNet） -->
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay.SagerNet</item>
 
-        <item name="accentOrTextSecondary">?colorAccent</item>
-        <item name="accentOrTextPrimary">?colorAccent</item>
-        <item name="primaryOrTextSecondary">?colorPrimary</item>
-        <item name="primaryOrTextPrimary">?colorPrimary</item>
-
-        <item name="fabColorBackground">?colorPrimary</item>
-        <item name="selectedColorPrimary">?colorPrimary</item>
-        <item name="actionBarTheme">@style/ThemeOverlay.AppCompat.Dark.ActionBar</item>
-        <item name="tabTextColor">#99FFFFFF</item>
-        <item name="tabSelectedTextColor">@color/white</item>
-        <item name="tabIndicatorColor">@color/white</item>
-        <item name="tabRippleColor">@color/white</item>
-        <item name="whiteOrTextPrimary">@color/white</item>
-
-        <item name="windowActionModeOverlay">true</item>
-
-        <!-- Remove ActionBar but keep styles and themes -->
+        <!-- 去掉 ActionBar，但保留它的样式与主题 -->
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
 
-        <item name="chipStyle">@style/Widget.MaterialComponents.Chip.Choice.SagerNet</item>
-
-        <item name="itemShapeAppearance">
-            @style/ShapeAppearance.MaterialComponents.MediumComponent
-        </item>
-
         <item name="alertDialogTheme">
-            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet
+            @style/ThemeOverlay.SagerNet.MaterialAlertDialog
         </item>
 
         <item name="materialAlertDialogTheme">
-            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet
+            @style/ThemeOverlay.SagerNet.MaterialAlertDialog
         </item>
 
     </style>
 
-    <style name="Theme.SagerNet.Dialog" parent="Theme.MaterialComponents.DayNight.Dialog.Alert">
-        <item name="actionBarStyle">@style/Widget.MaterialComponents.ActionBar.Solid</item>
-        <item name="actionModeCloseDrawable">@drawable/ic_navigation_close</item>
-        <item name="colorButtonNormal">?colorAccent</item>
-        <item name="android:navigationBarColor">?colorPrimaryDark</item>
-        <item name="colorPrimary">@color/material_pink_500</item>
-        <item name="colorPrimaryDark">@color/material_pink_700</item>
-        <item name="colorAccent">@color/material_pink_accent_200</item>
+    <style name="Theme.SagerNet.Dialog" parent="Theme.Material3.DayNight.Dialog.Alert">
+        <!-- M3 下 ?colorPrimaryDark 就是 primary，导航栏不再跟它走，免得在可见时成一条主题色带 -->
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- 颜色角色由各主题的样式提供（themes_m3.xml，生成）。
+             M3 主题默认 colorAccent = ?colorSecondary，开关、设置分类标题、AppCompat 的 Colored 按钮
+             都按它着色；secondary 取旧版强调色的可读色阶 -->
+        <item name="colorAccent">?attr/colorSecondary</item>
 
-        <item name="colorMaterial100">@color/material_pink_100</item>
-        <item name="colorMaterial300">@color/material_pink_300</item>
+        <!-- 自定义颜色属性都指向 M3 角色，随所选主题与日夜切换 -->
+        <item name="primaryOrTextPrimary">?attr/colorPrimary</item>
+        <item name="fabColorBackground">?attr/colorPrimaryContainer</item>
+        <item name="fabColorForeground">?attr/colorOnPrimaryContainer</item>
+        <item name="selectedColorPrimary">?attr/colorPrimary</item>
+        <!-- 顶部栏用旧版主色，文字、图标和分组标签用对应前景色；黑主题的连接按钮另取灰色 -->
+        <item name="appBarColor">?attr/colorPrimaryContainer</item>
+        <item name="appBarLayoutStyle">@style/Widget.SagerNet.AppBarLayout</item>
+        <item name="toolbarStyle">@style/Widget.SagerNet.Toolbar</item>
+        <item name="tabStyle">@style/Widget.SagerNet.TabLayout</item>
+        <!-- 连接按钮呼吸叠层的时长（ms）：M3 没有对应档位，两个基础主题取同一值 -->
+        <item name="serviceBreathPeriod">1400</item>
+        <item name="serviceBreathStep">66</item>
+        <item name="serviceBreathFade">300</item>
+        <item name="actionBarTheme">@style/ThemeOverlay.SagerNet.Toolbar</item>
+        <!-- 文字与控件默认色走主题角色（res/color/theme_text_*）：M3 主题把它们指向固定的基线中性色，
+             不随所选主题变；这里改成 onSurface / onSurfaceVariant 的状态列表，禁用态 alpha 照 M3 -->
+        <item name="android:textColorPrimary">@color/theme_text_primary</item>
+        <item name="android:textColorSecondary">@color/theme_text_secondary</item>
+        <item name="android:textColorTertiary">@color/theme_text_secondary</item>
+        <item name="android:textColorHint">@color/theme_text_hint</item>
+        <item name="android:textColorPrimaryDisableOnly">@color/theme_text_primary_disable_only</item>
+        <item name="android:textColorAlertDialogListItem">@color/theme_text_primary</item>
+        <item name="colorControlNormal">@color/theme_text_secondary</item>
+        <!-- 设置页的开关用 M3 MaterialSwitch（见 PreferenceThemeOverlay.SagerNet） -->
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay.SagerNet</item>
 
-        <item name="accentOrTextSecondary">?colorAccent</item>
-        <item name="accentOrTextPrimary">?colorAccent</item>
-        <item name="primaryOrTextSecondary">?colorPrimary</item>
-        <item name="primaryOrTextPrimary">?colorPrimary</item>
-
-        <item name="fabColorBackground">?colorPrimary</item>
-        <item name="selectedColorPrimary">?colorPrimary</item>
-        <item name="actionBarTheme">@style/ThemeOverlay.AppCompat.Dark.ActionBar</item>
-        <item name="tabTextColor">#99FFFFFF</item>
-        <item name="tabSelectedTextColor">@color/white</item>
-        <item name="tabIndicatorColor">@color/white</item>
-        <item name="tabRippleColor">@color/white</item>
-        <item name="whiteOrTextPrimary">@color/white</item>
-
-        <item name="windowActionModeOverlay">true</item>
-
-        <!-- Remove ActionBar but keep styles and themes -->
+        <!-- 去掉 ActionBar，但保留它的样式与主题 -->
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
 
-        <item name="chipStyle">@style/Widget.MaterialComponents.Chip.Choice.SagerNet</item>
-
-        <item name="itemShapeAppearance">
-            @style/ShapeAppearance.MaterialComponents.MediumComponent
-        </item>
-
         <item name="alertDialogTheme">
-            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet
+            @style/ThemeOverlay.SagerNet.MaterialAlertDialog
         </item>
 
         <item name="materialAlertDialogTheme">
-            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet
+            @style/ThemeOverlay.SagerNet.MaterialAlertDialog
         </item>
 
         <item name="windowFixedHeightMajor" type="dimen">95%</item>
 
     </style>
 
-    <style name="AppearanceFoundation.Title" parent="TextAppearance.AppCompat.Title">
-        <item name="android:textColor">?attr/colorOnSurface</item>
-        <item name="android:textStyle">bold</item>
+    <!-- 更新进度用可读主色和中性轨道，避免旧版主色、强调色在部分主题下接近或重合 -->
+    <style name="Widget.SagerNet.UpdateProgressIndicator" parent="Widget.Material3.LinearProgressIndicator">
+        <item name="indicatorColor">?attr/selectedColorPrimary</item>
+        <item name="trackColor">?attr/colorSurfaceContainerHighest</item>
     </style>
 
-    <style name="ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet">
+    <!-- 滚动后仍保持主题底色，避免默认的表面色覆盖彩色顶部栏 -->
+    <style name="Widget.SagerNet.AppBarLayout" parent="Widget.Material3.AppBarLayout">
+        <item name="android:background">?attr/appBarColor</item>
+        <item name="liftOnScrollColor">?attr/appBarColor</item>
+    </style>
+
+    <style name="Widget.SagerNet.Toolbar" parent="Widget.Material3.Toolbar.OnSurface">
+        <item name="titleTextColor">?attr/colorOnPrimaryContainer</item>
+        <item name="subtitleTextColor">@color/theme_text_appbar</item>
+        <item name="navigationIconTint">?attr/colorOnPrimaryContainer</item>
+        <item name="materialThemeOverlay">@style/ThemeOverlay.SagerNet.Toolbar</item>
+        <item name="popupTheme">@style/ThemeOverlay.SagerNet.Toolbar.Popup</item>
+    </style>
+
+    <!-- 工具栏内的菜单图标与搜索框随彩色背景取前景色 -->
+    <style name="ThemeOverlay.SagerNet.Toolbar" parent="ThemeOverlay.Material3.Toolbar.Surface">
+        <item name="actionMenuTextColor">@color/theme_text_appbar</item>
+        <item name="colorControlNormal">@color/theme_text_appbar</item>
+        <item name="colorControlActivated">?attr/colorOnPrimaryContainer</item>
+        <item name="android:textColorPrimary">@color/theme_text_appbar</item>
+        <item name="android:textColorSecondary">@color/theme_text_appbar</item>
+        <item name="android:textColorHint">@color/theme_text_appbar</item>
+    </style>
+
+    <!-- 弹出菜单仍是表面色背景，文字与图标恢复表面前景色，尤其避免夜间暗字落在暗底上 -->
+    <style name="ThemeOverlay.SagerNet.Toolbar.Popup" parent="">
+        <item name="actionMenuTextColor">@color/theme_text_primary</item>
+        <item name="colorControlNormal">@color/theme_text_secondary</item>
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="android:textColorPrimary">@color/theme_text_primary</item>
+        <item name="android:textColorSecondary">@color/theme_text_secondary</item>
+        <item name="android:textColorHint">@color/theme_text_hint</item>
+    </style>
+
+    <!-- 独立内容页和列表项的填充卡片，靠底色区分层级 -->
+    <style name="Widget.SagerNet.ContentCard" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">@color/profile_card_background</item>
+    </style>
+
+    <style name="Widget.SagerNet.TabLayout" parent="Widget.Material3.TabLayout">
+        <item name="tabTextColor">@color/theme_text_appbar</item>
+        <item name="tabIconTint">@color/theme_text_appbar</item>
+        <item name="tabIndicatorColor">?attr/colorOnPrimaryContainer</item>
+    </style>
+
+    <!-- 设置类页面（androidx.preference）的主题：
+         开关换成 M3 MaterialSwitch；分类标题用 M3 的 titleSmall（颜色仍走库的 colorAccent，即旧版强调色的可读色阶）；
+         分隔线换成 outlineVariant（库自带的是固定 #1f000000，暗色底上几乎看不见） -->
+    <style name="PreferenceThemeOverlay.SagerNet" parent="PreferenceThemeOverlay">
+        <item name="switchPreferenceCompatStyle">@style/Preference.SwitchPreferenceCompat.SagerNet</item>
+        <item name="preferenceCategoryTitleTextAppearance">?attr/textAppearanceTitleSmall</item>
+        <item name="preferenceFragmentCompatStyle">@style/PreferenceFragment.SagerNet</item>
+        <item name="preferenceFragmentStyle">@style/PreferenceFragment.SagerNet</item>
+    </style>
+
+    <style name="PreferenceFragment.SagerNet" parent="PreferenceFragment.Material">
+        <item name="android:divider">@drawable/preference_list_divider</item>
+    </style>
+
+    <style name="Preference.SwitchPreferenceCompat.SagerNet" parent="Preference.SwitchPreferenceCompat.Material">
+        <item name="android:widgetLayout">@layout/preference_widget_material_switch</item>
+        <!-- 库里这个样式把标题固定为单行，长标题（如「网络变化时重置出站连接」的英文）被截成省略号；
+             改回多行，短标题的行高不变 -->
+        <item name="singleLineTitle">false</item>
+    </style>
+
+    <style name="ThemeOverlay.SagerNet.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <!-- alertDialogTheme 也指向这里：AppCompat AlertDialog.Builder 建的对话框不经 MaterialAlertDialogBuilder 设背景，
+             父链里的窗口背景是 2dp 圆角、colorBackgroundFloating（亮 #FFFFFF / 暗 #424242）。换成与
+             MaterialAlertDialogBuilder 相同的外观；后者在代码里另设背景，不受影响 -->
+        <item name="android:windowBackground">@drawable/alert_dialog_background</item>
+        <item name="android:colorBackground">?attr/colorSurfaceContainerHigh</item>
+        <!-- 对话框按钮沿用 M3 文字按钮的样式：文字色是 primary 的状态列表（禁用态 onSurface 38%）。
+             不要再套一层写固定的 android:textColor：单色会盖掉禁用态，之后「输入非法时禁用确定」就看不出按钮被禁用 -->
         <item name="buttonBarPositiveButtonStyle">
-            @style/Widget.MaterialComponents.Button.TextButton.Dialog.Primary
+            @style/Widget.Material3.Button.TextButton.Dialog
         </item>
         <item name="buttonBarNegativeButtonStyle">
-            @style/Widget.MaterialComponents.Button.TextButton.Dialog.Primary
+            @style/Widget.Material3.Button.TextButton.Dialog
         </item>
         <item name="buttonBarNeutralButtonStyle">
-            @style/Widget.MaterialComponents.Button.TextButton.Dialog.Flush.Primary
+            @style/Widget.Material3.Button.TextButton.Dialog.Flush
         </item>
     </style>
 
-    <style name="Widget.MaterialComponents.Button.TextButton.Dialog.Primary">
-        <item name="android:textColor">?primaryOrTextPrimary</item>
-    </style>
-
-    <style name="Widget.MaterialComponents.Button.TextButton.Dialog.Flush.Primary">
-        <item name="android:textColor">?primaryOrTextPrimary</item>
-    </style>
-
-    <style name="Widget.MaterialComponents.Chip.Choice.SagerNet">
-        <item name="textStartPadding">30dp</item>
-        <item name="textEndPadding">30dp</item>
-        <item name="chipBackgroundColor">@color/chip_background</item>
-        <item name="android:textColor">@color/chip_text_color</item>
-        <item name="checkedIconTint">?primaryOrTextPrimary</item>
-        <item name="rippleColor">@color/chip_ripple_color</item>
-    </style>
-
-    <style name="Theme.SagerNet.Pink_SSR">
-        <item name="colorPrimary">@color/color_pink_ssr</item>
-        <item name="colorPrimaryDark">@color/color_pink_ssr</item>
-        <item name="colorAccent">@color/material_pink_accent_200</item>
-        <item name="colorMaterial100">@color/material_pink_accent_100</item>
-        <item name="colorMaterial300">@color/color_pink_ssr</item>
-    </style>
-
-    <style name="Theme.SagerNet.Amber">
-        <item name="colorPrimary">@color/material_amber_500</item>
-        <item name="colorPrimaryDark">@color/material_amber_700</item>
-        <item name="colorAccent">@color/material_amber_accent_200</item>
-        <item name="colorMaterial100">@color/material_amber_100</item>
-        <item name="colorMaterial300">@color/material_amber_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Blue">
-        <item name="colorPrimary">@color/material_blue_500</item>
-        <item name="colorPrimaryDark">@color/material_blue_700</item>
-        <item name="colorAccent">@color/material_blue_accent_200</item>
-        <item name="colorMaterial100">@color/material_blue_100</item>
-        <item name="colorMaterial300">@color/material_blue_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.BlueGrey">
-        <item name="colorPrimary">@color/material_blue_grey_500</item>
-        <item name="colorPrimaryDark">@color/material_blue_grey_700</item>
-        <item name="colorAccent">@color/material_blue_grey_200</item>
-        <item name="colorMaterial100">@color/material_blue_grey_100</item>
-        <item name="colorMaterial300">@color/material_blue_grey_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Brown">
-        <item name="colorPrimary">@color/material_brown_500</item>
-        <item name="colorPrimaryDark">@color/material_brown_700</item>
-        <item name="colorAccent">@color/material_brown_200</item>
-        <item name="colorMaterial100">@color/material_brown_100</item>
-        <item name="colorMaterial300">@color/material_brown_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Cyan">
-        <item name="colorPrimary">@color/material_cyan_500</item>
-        <item name="colorPrimaryDark">@color/material_cyan_700</item>
-        <item name="colorAccent">@color/material_cyan_accent_200</item>
-        <item name="colorMaterial100">@color/material_cyan_100</item>
-        <item name="colorMaterial300">@color/material_cyan_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.DeepOrange">
-        <item name="colorPrimary">@color/material_deep_orange_500</item>
-        <item name="colorPrimaryDark">@color/material_deep_orange_700</item>
-        <item name="colorAccent">@color/material_deep_orange_accent_200</item>
-        <item name="colorMaterial100">@color/material_deep_orange_100</item>
-        <item name="colorMaterial300">@color/material_deep_orange_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.DeepPurple">
-        <item name="colorPrimary">@color/material_deep_purple_500</item>
-        <item name="colorPrimaryDark">@color/material_deep_purple_700</item>
-        <item name="colorAccent">@color/material_deep_purple_accent_200</item>
-        <item name="colorMaterial100">@color/material_deep_purple_100</item>
-        <item name="colorMaterial300">@color/material_deep_purple_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Green">
-        <item name="colorPrimary">@color/material_green_500</item>
-        <item name="colorPrimaryDark">@color/material_green_700</item>
-        <item name="colorAccent">@color/material_green_accent_200</item>
-        <item name="colorMaterial100">@color/material_green_100</item>
-        <item name="colorMaterial300">@color/material_green_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Grey">
-        <item name="colorPrimary">@color/material_grey_500</item>
-        <item name="colorPrimaryDark">@color/material_grey_700</item>
-        <item name="colorAccent">@color/material_grey_200</item>
-        <item name="colorMaterial100">@color/material_grey_100</item>
-        <item name="colorMaterial300">@color/material_grey_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Indigo">
-        <item name="colorPrimary">@color/material_indigo_500</item>
-        <item name="colorPrimaryDark">@color/material_indigo_700</item>
-        <item name="colorAccent">@color/material_indigo_accent_200</item>
-        <item name="colorMaterial100">@color/material_indigo_100</item>
-        <item name="colorMaterial300">@color/material_indigo_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.LightBlue">
-        <item name="colorPrimary">@color/material_light_blue_500</item>
-        <item name="colorPrimaryDark">@color/material_light_blue_700</item>
-        <item name="colorAccent">@color/material_light_blue_accent_200</item>
-        <item name="colorMaterial100">@color/material_light_blue_100</item>
-        <item name="colorMaterial300">@color/material_light_blue_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.LightGreen">
-        <item name="colorPrimary">@color/material_light_green_500</item>
-        <item name="colorPrimaryDark">@color/material_light_green_700</item>
-        <item name="colorAccent">@color/material_light_green_accent_200</item>
-        <item name="colorMaterial100">@color/material_light_green_100</item>
-        <item name="colorMaterial300">@color/material_light_green_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Lime">
-        <item name="colorPrimary">@color/material_lime_500</item>
-        <item name="colorPrimaryDark">@color/material_lime_700</item>
-        <item name="colorAccent">@color/material_lime_accent_200</item>
-        <item name="colorMaterial100">@color/material_lime_100</item>
-        <item name="colorMaterial300">@color/material_lime_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Orange">
-        <item name="colorPrimary">@color/material_orange_500</item>
-        <item name="colorPrimaryDark">@color/material_orange_700</item>
-        <item name="colorAccent">@color/material_orange_accent_200</item>
-        <item name="colorMaterial100">@color/material_orange_100</item>
-        <item name="colorMaterial300">@color/material_orange_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Purple">
-        <item name="colorPrimary">@color/material_purple_500</item>
-        <item name="colorPrimaryDark">@color/material_purple_700</item>
-        <item name="colorAccent">@color/material_purple_accent_200</item>
-        <item name="colorMaterial100">@color/material_purple_100</item>
-        <item name="colorMaterial300">@color/material_purple_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Red">
-        <item name="colorPrimary">@color/material_red_500</item>
-        <item name="colorPrimaryDark">@color/material_red_700</item>
-        <item name="colorAccent">@color/material_red_accent_200</item>
-        <item name="colorMaterial100">@color/material_red_100</item>
-        <item name="colorMaterial300">@color/material_red_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Teal">
-        <item name="colorPrimary">@color/material_teal_500</item>
-        <item name="colorPrimaryDark">@color/material_teal_700</item>
-        <item name="colorAccent">@color/material_teal_accent_200</item>
-        <item name="colorMaterial100">@color/material_teal_100</item>
-        <item name="colorMaterial300">@color/material_teal_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Yellow">
-        <item name="colorPrimary">@color/material_yellow_500</item>
-        <item name="colorPrimaryDark">@color/material_yellow_700</item>
-        <item name="colorAccent">@color/material_yellow_accent_200</item>
-        <item name="colorMaterial100">@color/material_yellow_100</item>
-        <item name="colorMaterial300">@color/material_yellow_300</item>
-        <item name="colorOnPrimarySurface">@color/black</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Amber">
-        <item name="colorPrimary">@color/material_amber_500</item>
-        <item name="colorPrimaryDark">@color/material_amber_700</item>
-        <item name="colorAccent">@color/material_amber_accent_200</item>
-        <item name="colorMaterial100">@color/material_amber_100</item>
-        <item name="colorMaterial300">@color/material_amber_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Blue">
-        <item name="colorPrimary">@color/material_blue_500</item>
-        <item name="colorPrimaryDark">@color/material_blue_700</item>
-        <item name="colorAccent">@color/material_blue_accent_200</item>
-        <item name="colorMaterial100">@color/material_blue_100</item>
-        <item name="colorMaterial300">@color/material_blue_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.BlueGrey">
-        <item name="colorPrimary">@color/material_blue_grey_500</item>
-        <item name="colorPrimaryDark">@color/material_blue_grey_700</item>
-        <item name="colorAccent">@color/material_blue_grey_200</item>
-        <item name="colorMaterial100">@color/material_blue_grey_100</item>
-        <item name="colorMaterial300">@color/material_blue_grey_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Brown">
-        <item name="colorPrimary">@color/material_brown_500</item>
-        <item name="colorPrimaryDark">@color/material_brown_700</item>
-        <item name="colorAccent">@color/material_brown_200</item>
-        <item name="colorMaterial100">@color/material_brown_100</item>
-        <item name="colorMaterial300">@color/material_brown_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Cyan">
-        <item name="colorPrimary">@color/material_cyan_500</item>
-        <item name="colorPrimaryDark">@color/material_cyan_700</item>
-        <item name="colorAccent">@color/material_cyan_accent_200</item>
-        <item name="colorMaterial100">@color/material_cyan_100</item>
-        <item name="colorMaterial300">@color/material_cyan_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.DeepOrange">
-        <item name="colorPrimary">@color/material_deep_orange_500</item>
-        <item name="colorPrimaryDark">@color/material_deep_orange_700</item>
-        <item name="colorAccent">@color/material_deep_orange_accent_200</item>
-        <item name="colorMaterial100">@color/material_deep_orange_100</item>
-        <item name="colorMaterial300">@color/material_deep_orange_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.DeepPurple">
-        <item name="colorPrimary">@color/material_deep_purple_500</item>
-        <item name="colorPrimaryDark">@color/material_deep_purple_700</item>
-        <item name="colorAccent">@color/material_deep_purple_accent_200</item>
-        <item name="colorMaterial100">@color/material_deep_purple_100</item>
-        <item name="colorMaterial300">@color/material_deep_purple_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Green">
-        <item name="colorPrimary">@color/material_green_500</item>
-        <item name="colorPrimaryDark">@color/material_green_700</item>
-        <item name="colorAccent">@color/material_green_accent_200</item>
-        <item name="colorMaterial100">@color/material_green_100</item>
-        <item name="colorMaterial300">@color/material_green_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Grey">
-        <item name="colorPrimary">@color/material_grey_500</item>
-        <item name="colorPrimaryDark">@color/material_grey_700</item>
-        <item name="colorAccent">@color/material_grey_200</item>
-        <item name="colorMaterial100">@color/material_grey_100</item>
-        <item name="colorMaterial300">@color/material_grey_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Indigo">
-        <item name="colorPrimary">@color/material_indigo_500</item>
-        <item name="colorPrimaryDark">@color/material_indigo_700</item>
-        <item name="colorAccent">@color/material_indigo_accent_200</item>
-        <item name="colorMaterial100">@color/material_indigo_100</item>
-        <item name="colorMaterial300">@color/material_indigo_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.LightBlue">
-        <item name="colorPrimary">@color/material_light_blue_500</item>
-        <item name="colorPrimaryDark">@color/material_light_blue_700</item>
-        <item name="colorAccent">@color/material_light_blue_accent_200</item>
-        <item name="colorMaterial100">@color/material_light_blue_100</item>
-        <item name="colorMaterial300">@color/material_light_blue_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.LightGreen">
-        <item name="colorPrimary">@color/material_light_green_500</item>
-        <item name="colorPrimaryDark">@color/material_light_green_700</item>
-        <item name="colorAccent">@color/material_light_green_accent_200</item>
-        <item name="colorMaterial100">@color/material_light_green_100</item>
-        <item name="colorMaterial300">@color/material_light_green_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Lime">
-        <item name="colorPrimary">@color/material_lime_500</item>
-        <item name="colorPrimaryDark">@color/material_lime_700</item>
-        <item name="colorAccent">@color/material_lime_accent_200</item>
-        <item name="colorMaterial100">@color/material_lime_100</item>
-        <item name="colorMaterial300">@color/material_lime_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Orange">
-        <item name="colorPrimary">@color/material_orange_500</item>
-        <item name="colorPrimaryDark">@color/material_orange_700</item>
-        <item name="colorAccent">@color/material_orange_accent_200</item>
-        <item name="colorMaterial100">@color/material_orange_100</item>
-        <item name="colorMaterial300">@color/material_orange_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Purple">
-        <item name="colorPrimary">@color/material_purple_500</item>
-        <item name="colorPrimaryDark">@color/material_purple_700</item>
-        <item name="colorAccent">@color/material_purple_accent_200</item>
-        <item name="colorMaterial100">@color/material_purple_100</item>
-        <item name="colorMaterial300">@color/material_purple_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Red">
-        <item name="colorPrimary">@color/material_red_500</item>
-        <item name="colorPrimaryDark">@color/material_red_700</item>
-        <item name="colorAccent">@color/material_red_accent_200</item>
-        <item name="colorMaterial100">@color/material_red_100</item>
-        <item name="colorMaterial300">@color/material_red_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Pink_SSR">
-        <item name="colorPrimary">@color/color_pink_ssr</item>
-        <item name="colorPrimaryDark">@color/color_pink_ssr</item>
-        <item name="colorAccent">@color/material_pink_accent_200</item>
-        <item name="colorMaterial100">@color/material_pink_accent_100</item>
-        <item name="colorMaterial300">@color/color_pink_ssr</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Teal">
-        <item name="colorPrimary">@color/material_teal_500</item>
-        <item name="colorPrimaryDark">@color/material_teal_700</item>
-        <item name="colorAccent">@color/material_teal_accent_200</item>
-        <item name="colorMaterial100">@color/material_teal_100</item>
-        <item name="colorMaterial300">@color/material_teal_300</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Yellow">
-        <item name="colorPrimary">@color/material_yellow_500</item>
-        <item name="colorPrimaryDark">@color/material_yellow_700</item>
-        <item name="colorAccent">@color/material_yellow_accent_200</item>
-        <item name="colorMaterial100">@color/material_yellow_100</item>
-        <item name="colorMaterial300">@color/material_yellow_300</item>
-        <item name="colorOnPrimarySurface">@color/black</item>
-    </style>
-
-    <style name="Theme.SagerNet.Black">
-        <item name="colorPrimary">@color/color_ng_black_primary</item>
-        <item name="colorPrimaryDark">@color/color_ng_black_primary</item>
-        <item name="colorAccent">@color/color_ng_black_accent</item>
-        <item name="colorMaterial100">@color/color_ng_black_primary</item>
-        <item name="colorMaterial300">@color/color_ng_black_primary</item>
-
-        <item name="selectedColorPrimary">@color/color_ng_black_accent</item>
-        <item name="fabColorBackground">@color/color_ng_black_accent</item>
-        <item name="itemShapeFillColor">@color/color_ng_black_accent</item>
-
-        <item name="accentOrTextSecondary">?android:textColorSecondary</item>
-        <item name="accentOrTextPrimary">?android:textColorPrimary</item>
-        <item name="primaryOrTextSecondary">?android:textColorSecondary</item>
-        <item name="primaryOrTextPrimary">?android:textColorPrimary</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Black">
-        <item name="colorPrimary">@color/color_ng_black_primary</item>
-        <item name="colorPrimaryDark">@color/color_ng_black_primary</item>
-        <item name="colorAccent">@color/color_ng_black_accent</item>
-        <item name="colorMaterial100">@color/color_ng_black_primary</item>
-        <item name="colorMaterial300">@color/color_ng_black_primary</item>
-
-        <item name="selectedColorPrimary">@color/color_ng_black_accent</item>
-        <item name="fabColorBackground">@color/color_ng_black_accent</item>
-        <item name="itemShapeFillColor">@color/color_ng_black_accent</item>
-
-        <item name="accentOrTextSecondary">?android:textColorSecondary</item>
-        <item name="accentOrTextPrimary">?android:textColorPrimary</item>
-        <item name="primaryOrTextSecondary">?android:textColorSecondary</item>
-        <item name="primaryOrTextPrimary">?android:textColorPrimary</item>
-    </style>
-
-    <style name="Theme.Start" parent="Theme.MaterialComponents.DayNight">
+    <style name="Theme.Start" parent="Theme.Material3.DayNight">
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="colorPrimary">@android:color/transparent</item>
         <item name="colorPrimaryDark">@android:color/transparent</item>

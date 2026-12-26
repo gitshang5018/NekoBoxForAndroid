@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主题图标单色层：线框版的猫与弯月，系统只取透明度着色。位图在 drawable-*dpi/ic_cat_line.png
+     （108dp 画布，与前景同样的位置和大小）；来源与许可见 mipmap-anydpi-v26/ic_launcher.xml。
+     位图不直接叫 ic_launcher_monochrome：lint 会把 ic_launcher 开头的位图按 48dp 启动器图标检查尺寸。 -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_cat_line" />

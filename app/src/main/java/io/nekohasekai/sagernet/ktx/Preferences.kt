@@ -1,62 +1,53 @@
 package io.nekohasekai.sagernet.ktx
 
-import androidx.preference.PreferenceDataStore
+import io.nekohasekai.sagernet.database.preference.RoomPreferenceDataStore
 import kotlin.reflect.KProperty
 
-fun PreferenceDataStore.string(
+fun RoomPreferenceDataStore.string(
     name: String,
     defaultValue: () -> String = { "" },
 ) = PreferenceProxy(name, defaultValue, ::getString, ::putString)
 
-fun PreferenceDataStore.boolean(
+fun RoomPreferenceDataStore.boolean(
     name: String,
     defaultValue: () -> Boolean = { false },
 ) = PreferenceProxy(name, defaultValue, ::getBoolean, ::putBoolean)
 
-fun PreferenceDataStore.int(
+fun RoomPreferenceDataStore.int(
     name: String,
     defaultValue: () -> Int = { 0 },
 ) = PreferenceProxy(name, defaultValue, ::getInt, ::putInt)
 
-fun PreferenceDataStore.stringSet(
-    name: String,
-    defaultValue: () -> Set<String> = { setOf() },
-) = PreferenceProxy(name, defaultValue, ::getStringSet, ::putStringSet)
-
-fun PreferenceDataStore.stringToInt(
+fun RoomPreferenceDataStore.stringToInt(
     name: String,
     defaultValue: () -> Int = { 0 },
-) = PreferenceProxy(name, defaultValue, { key, default ->
-    getString(key, "$default")?.toIntOrNull() ?: default
+) = PreferenceProxy(name, defaultValue, { key ->
+    getString(key)?.toIntOrNull()
 }, { key, value -> putString(key, "$value") })
 
-fun PreferenceDataStore.stringToIntIfExists(
+fun RoomPreferenceDataStore.stringToIntIfExists(
     name: String,
     defaultValue: () -> Int = { 0 },
-) = PreferenceProxy(name, defaultValue, { key, default ->
-    getString(key, "$default")?.toIntOrNull() ?: default
+) = PreferenceProxy(name, defaultValue, { key ->
+    getString(key)?.toIntOrNull()
 }, { key, value -> putString(key, value.takeIf { it > 0 }?.toString() ?: "") })
 
-fun PreferenceDataStore.long(
+fun RoomPreferenceDataStore.long(
     name: String,
     defaultValue: () -> Long = { 0L },
 ) = PreferenceProxy(name, defaultValue, ::getLong, ::putLong)
 
-fun PreferenceDataStore.stringToLong(
-    name: String,
-    defaultValue: () -> Long = { 0L },
-) = PreferenceProxy(name, defaultValue, { key, default ->
-    getString(key, "$default")?.toLongOrNull() ?: default
-}, { key, value -> putString(key, "$value") })
-
 class PreferenceProxy<T>(
     val name: String,
     val defaultValue: () -> T,
-    val getter: (String, T) -> T?,
+    val getter: (String) -> T?,
     val setter: (String, value: T) -> Unit,
 ) {
 
     operator fun setValue(thisObj: Any?, property: KProperty<*>, value: T) = setter(name, value)
-    operator fun getValue(thisObj: Any?, property: KProperty<*>) = getter(name, defaultValue())!!
+
+    // 惰性默认值：getter 只探测已存的值（null = 缺失），命中时不再求值 defaultValue。
+    // 默认值不要读节点库：委托属性在主线程上也会被读
+    operator fun getValue(thisObj: Any?, property: KProperty<*>) = getter(name) ?: defaultValue()
 
 }

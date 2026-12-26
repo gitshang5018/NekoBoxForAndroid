@@ -1,0 +1,152 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {},
+    "trafficMap": {
+      "proxy": [
+        8,
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-multi-pm-mihomo-2",
+      "outbound[1]": "golden-multi-pm-xray-2",
+      "outbound[2]": "golden-multi-pm-mieru",
+      "outbound[3]": "golden-multi-pm-mihomo-1",
+      "outbound[4]": "golden-multi-pm-naive",
+      "outbound[5]": "golden-multi-pm-xray-1",
+      "outbound[6]": "golden-multi-pm-trojan-go"
+    },
+    "boxTagNames": {
+      "c-0-3": "golden-multi-pm-xray-1",
+      "c-0-4": "golden-multi-pm-naive",
+      "c-0-5": "golden-multi-pm-mihomo-1",
+      "c-0-6": "golden-multi-pm-mieru",
+      "c-0-7": "golden-multi-pm-xray-2",
+      "g-2": "golden-multi-pm-trojan-go",
+      "proxy": "golden-multi-pm-mihomo-2"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 7,
+          "port": 36335,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 34259,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "u622dc0fdfe14bb70",
+            "password": "p4bfb454f8e46f1a366fadb7c6ec7cbaf"
+          }
+        },
+        {
+          "index": 3,
+          "chainIndex": 0,
+          "profileId": 3,
+          "port": 34757,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 39279,
+          "inboundTag": "in-3",
+          "outboundTag": "out-3",
+          "localAuth": {
+            "username": "u622dc0fdfe14bb70",
+            "password": "p4bfb454f8e46f1a366fadb7c6ec7cbaf"
+          }
+        }
+      ]
+    },
+    {
+      "file": "ext-1.mieru-plugin.json",
+      "pluginId": "mieru-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 1,
+          "chainIndex": 0,
+          "profileId": 6,
+          "port": 33169,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 43271,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    },
+    {
+      "file": "ext-2.naive-plugin.json",
+      "pluginId": "naive-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 2,
+          "chainIndex": 0,
+          "profileId": 4,
+          "port": 38265,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 44613,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    },
+    {
+      "file": "ext-3.trojan-go-plugin.json",
+      "pluginId": "trojan-go-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 4,
+          "chainIndex": 0,
+          "profileId": 2,
+          "port": 44345,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 34955,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      36335,
+      33169,
+      38265,
+      34757,
+      44345,
+      34259,
+      43271,
+      44613,
+      39279,
+      34955
+    ],
+    "paths": [],
+    "secrets": [
+      "u622dc0fdfe14bb70",
+      "p4bfb454f8e46f1a366fadb7c6ec7cbaf"
+    ]
+  }
+}

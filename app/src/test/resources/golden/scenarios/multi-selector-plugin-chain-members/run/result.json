@@ -1,0 +1,135 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": 1,
+    "profileTagMap": {
+      "1": "golden-multi-sp-chain-a",
+      "6": "golden-multi-sp-xray-2",
+      "7": "golden-multi-sp-mihomo-2",
+      "9": "golden-multi-sp-chain-c"
+    },
+    "trafficMap": {
+      "golden-multi-sp-chain-a": [
+        4,
+        2,
+        1
+      ],
+      "golden-multi-sp-chain-c": [
+        5,
+        4,
+        9
+      ],
+      "golden-multi-sp-mihomo-2": [
+        7
+      ],
+      "golden-multi-sp-xray-2": [
+        6
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[1]": "golden-multi-sp-xray-2",
+      "outbound[2]": "golden-multi-sp-mihomo-2",
+      "outbound[3]": "golden-multi-sp-xray-1",
+      "outbound[4]": "golden-multi-sp-trojan-go",
+      "outbound[5]": "golden-multi-sp-mihomo-1",
+      "outbound[6]": "golden-multi-sp-xray-1"
+    },
+    "boxTagNames": {
+      "g-2": "golden-multi-sp-trojan-go",
+      "g-4": "golden-multi-sp-xray-1",
+      "golden-multi-sp-chain-a": "golden-multi-sp-xray-1",
+      "golden-multi-sp-chain-c": "golden-multi-sp-mihomo-1",
+      "golden-multi-sp-mihomo-2": "golden-multi-sp-mihomo-2",
+      "golden-multi-sp-xray-2": "golden-multi-sp-xray-2"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 6,
+          "port": 33801,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 38795,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "u434eed07991ba5ac",
+            "password": "ped2988cbc4d9f1bd6934b9fd8bac90a3"
+          }
+        },
+        {
+          "index": 1,
+          "chainIndex": 2,
+          "profileId": 4,
+          "port": 38785,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 40627,
+          "inboundTag": "in-1",
+          "outboundTag": "out-1",
+          "localAuth": {
+            "username": "u434eed07991ba5ac",
+            "password": "ped2988cbc4d9f1bd6934b9fd8bac90a3"
+          }
+        },
+        {
+          "index": 3,
+          "chainIndex": 3,
+          "profileId": 4,
+          "port": 38221,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 34869,
+          "inboundTag": "in-3",
+          "outboundTag": "out-3",
+          "localAuth": {
+            "username": "u434eed07991ba5ac",
+            "password": "ped2988cbc4d9f1bd6934b9fd8bac90a3"
+          }
+        }
+      ]
+    },
+    {
+      "file": "ext-1.trojan-go-plugin.json",
+      "pluginId": "trojan-go-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 2,
+          "chainIndex": 2,
+          "profileId": 2,
+          "port": 35763,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 45667,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      33801,
+      38785,
+      35763,
+      38221,
+      38795,
+      40627,
+      45667,
+      34869
+    ],
+    "paths": [],
+    "secrets": [
+      "u434eed07991ba5ac",
+      "ped2988cbc4d9f1bd6934b9fd8bac90a3"
+    ]
+  }
+}

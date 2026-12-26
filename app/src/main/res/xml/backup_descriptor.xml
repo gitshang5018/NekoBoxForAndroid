@@ -1,8 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content xmlns:tools="http://schemas.android.com/tools"
                      tools:ignore="FullBackupContent">
-    <include domain="database" path="sager_net.db"/>
-    <!-- No device storage yet in Android 6.0 -->
-    <include domain="database" path="configuration.db"/>
-    <include domain="device_database" path="configuration.db"/>
+    <!-- Android 7–8.1：requireFlags 要 API 28 才认，无法区分云备份与换机迁移，只能
+         全部不备份（不上传的理由见 backup_rules.xml）。只写 exclude 时其余内容默认照备，
+         且各域分别遍历、root 不覆盖其他域，所以每个域都显式排除。9–11 见
+         xml-v28/backup_descriptor.xml -->
+    <exclude
+        domain="root"
+        path="." />
+    <exclude
+        domain="file"
+        path="." />
+    <exclude
+        domain="database"
+        path="." />
+    <exclude
+        domain="sharedpref"
+        path="." />
+    <exclude
+        domain="external"
+        path="." />
+    <exclude
+        domain="device_root"
+        path="." />
+    <exclude
+        domain="device_file"
+        path="." />
+    <exclude
+        domain="device_database"
+        path="." />
+    <exclude
+        domain="device_sharedpref"
+        path="." />
 </full-backup-content>

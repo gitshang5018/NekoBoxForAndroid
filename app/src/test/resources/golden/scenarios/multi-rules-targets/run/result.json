@@ -1,0 +1,117 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {
+      "2": "g-2",
+      "3": "g-3",
+      "4": "g-4",
+      "5": "g-5",
+      "6": "g-6"
+    },
+    "trafficMap": {
+      "g-2": [
+        2
+      ],
+      "g-3": [
+        3
+      ],
+      "g-4": [
+        4
+      ],
+      "g-5": [
+        5
+      ],
+      "g-6": [
+        6
+      ],
+      "proxy": [
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-multi-rt-main",
+      "outbound[1]": "golden-multi-rt-xray-2",
+      "outbound[2]": "golden-multi-rt-xray-3",
+      "outbound[3]": "golden-multi-rt-mihomo-1",
+      "outbound[4]": "golden-multi-rt-mihomo-2",
+      "outbound[5]": "golden-multi-rt-ss"
+    },
+    "boxTagNames": {
+      "g-2": "golden-multi-rt-xray-2",
+      "g-3": "golden-multi-rt-xray-3",
+      "g-4": "golden-multi-rt-mihomo-1",
+      "g-5": "golden-multi-rt-mihomo-2",
+      "g-6": "golden-multi-rt-ss",
+      "proxy": "golden-multi-rt-main"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 1,
+          "port": 43819,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 42113,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "u56c793a9ea673c28",
+            "password": "p7f3475034ee816581e8c85fdde3beb0e"
+          }
+        },
+        {
+          "index": 1,
+          "chainIndex": 1,
+          "profileId": 2,
+          "port": 45731,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 37129,
+          "inboundTag": "in-1",
+          "outboundTag": "out-1",
+          "localAuth": {
+            "username": "u56c793a9ea673c28",
+            "password": "p7f3475034ee816581e8c85fdde3beb0e"
+          }
+        },
+        {
+          "index": 2,
+          "chainIndex": 2,
+          "profileId": 3,
+          "port": 46319,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 43759,
+          "inboundTag": "in-2",
+          "outboundTag": "out-2",
+          "localAuth": {
+            "username": "u56c793a9ea673c28",
+            "password": "p7f3475034ee816581e8c85fdde3beb0e"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      43819,
+      45731,
+      46319,
+      42113,
+      37129,
+      43759
+    ],
+    "paths": [],
+    "secrets": [
+      "u56c793a9ea673c28",
+      "p7f3475034ee816581e8c85fdde3beb0e"
+    ]
+  }
+}

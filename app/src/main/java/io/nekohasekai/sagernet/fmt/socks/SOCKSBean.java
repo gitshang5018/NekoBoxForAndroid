@@ -1,30 +1,17 @@
 package io.nekohasekai.sagernet.fmt.socks;
 
-import androidx.annotation.NonNull;
 
 import com.esotericsoftware.kryo.io.ByteBufferInput;
 import com.esotericsoftware.kryo.io.ByteBufferOutput;
 
-import org.jetbrains.annotations.NotNull;
 
 import io.nekohasekai.sagernet.fmt.AbstractBean;
-import io.nekohasekai.sagernet.fmt.KryoConverters;
 
 public class SOCKSBean extends AbstractBean {
 
     public Integer protocol;
 
     public Boolean sUoT;
-
-    public int protocolVersion() {
-        switch (protocol) {
-            case 0:
-            case 1:
-                return 4;
-            default:
-                return 5;
-        }
-    }
 
     public String protocolName() {
         switch (protocol) {
@@ -54,12 +41,6 @@ public class SOCKSBean extends AbstractBean {
     public static final int PROTOCOL_SOCKS4 = 0;
     public static final int PROTOCOL_SOCKS4A = 1;
     public static final int PROTOCOL_SOCKS5 = 2;
-
-    @Override
-    public String network() {
-        if (protocol < PROTOCOL_SOCKS5) return "tcp";
-        return super.network();
-    }
 
     @Override
     public void initializeDefaultValues() {
@@ -94,24 +75,5 @@ public class SOCKSBean extends AbstractBean {
             sUoT = input.readBoolean();
         }
     }
-
-    @NotNull
-    @Override
-    public SOCKSBean clone() {
-        return KryoConverters.deserialize(new SOCKSBean(), KryoConverters.serialize(this));
-    }
-
-    public static final Creator<SOCKSBean> CREATOR = new CREATOR<SOCKSBean>() {
-        @NonNull
-        @Override
-        public SOCKSBean newInstance() {
-            return new SOCKSBean();
-        }
-
-        @Override
-        public SOCKSBean[] newArray(int size) {
-            return new SOCKSBean[size];
-        }
-    };
 
 }

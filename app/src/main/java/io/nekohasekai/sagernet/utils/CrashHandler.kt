@@ -3,20 +3,24 @@ package io.nekohasekai.sagernet.utils
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Build
+import android.os.Process
 import android.util.Log
 import com.jakewharton.processphoenix.ProcessPhoenix
 import io.nekohasekai.sagernet.BuildConfig
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.preference.PublicDatabase
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ui.BlankActivity
+import moe.matsuri.nb4a.utils.Util
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.*
 import java.util.regex.Pattern
+import kotlin.system.exitProcess
 
 object CrashHandler : Thread.UncaughtExceptionHandler {
 
@@ -35,9 +39,17 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         } catch (e: Exception) {
         }
 
-        ProcessPhoenix.triggerRebirth(app, Intent(app, BlankActivity::class.java).apply {
-            putExtra("sendLog", "NB4A Crash")
-        })
+        try {
+            ProcessPhoenix.triggerRebirth(app, Intent(app, BlankActivity::class.java).apply {
+                putExtra("sendLog", "NB4A Crash")
+            })
+        } catch (e: Throwable) {
+        }
+        // triggerRebirth 只发出 startActivity 就返回，本进程原本由 :phoenix 进程里的 PhoenixActivity 结束。
+        // 后台进程（如 :bg）启动 Activity 会被系统拦下，PhoenixActivity 不出现，处理器返回后本进程
+        // 带着崩溃的线程继续存活（主线程崩溃后 looper 已停，服务停不下来），所以这里自己退出。
+        Process.killProcess(Process.myPid())
+        exitProcess(10)
     }
 
     fun formatThrowable(throwable: Throwable): String {
@@ -101,7 +113,15 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             report += "Settings: \n"
             for (pair in PublicDatabase.kvPairDao.all()) {
                 report += "\n"
-                report += pair.key + ": " + pair.toString()
+                // may contain credentials, keep them out of the sharable report
+                report += pair.key + ": " + when (pair.key) {
+                    Key.GLOBAL_CUSTOM_CONFIG, Key.CLASH_API_SECRET -> "<redacted>"
+                    // the proxied-app list is the user's business
+                    Key.INDIVIDUAL -> "<omitted>"
+                    // 路径、用户信息、查询串与最左一级域名都可能带每用户 id（见 redactDnsAddresses）
+                    Key.REMOTE_DNS, Key.DIRECT_DNS -> Util.redactDnsAddresses(pair.toString())
+                    else -> Util.redactSecrets(pair.toString())
+                }
             }
         } catch (e: Exception) {
             report += "Export settings failed: " + formatThrowable(e)
@@ -127,31 +147,28 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             val process = ProcessBuilder().command("/system/bin/getprop")
                 .redirectErrorStream(true)
                 .start()
-            val inputStream = process.inputStream
-            val bufferedReader = BufferedReader(InputStreamReader(inputStream))
-            var line: String?
-            var key: String
-            var value: String
-            while (bufferedReader.readLine().also { line = it } != null) {
-                val matcher = propertiesPattern.matcher(line)
-                if (matcher.matches()) {
-                    key = matcher.group(1)
-                    value = matcher.group(2)
-                    if (key != null && value != null && !key.isEmpty() && !value.isEmpty()) systemProperties[key] =
-                        value
+            // close the reader and reap the child even when readLine throws
+            try {
+                BufferedReader(InputStreamReader(process.inputStream)).use { bufferedReader ->
+                    while (true) {
+                        val line = bufferedReader.readLine() ?: break
+                        val matcher = propertiesPattern.matcher(line)
+                        if (matcher.matches()) {
+                            val key = matcher.group(1)
+                            val value = matcher.group(2)
+                            if (!key.isNullOrEmpty() && !value.isNullOrEmpty()) systemProperties[key] = value
+                        }
+                    }
                 }
+            } finally {
+                process.destroy()
             }
-            bufferedReader.close()
-            process.destroy()
         } catch (e: IOException) {
             Logs.e(
                 "Failed to get run \"/system/bin/getprop\" to get system properties.", e
             )
         }
 
-        //for (String key : systemProperties.stringPropertyNames()) {
-        //    Logger.logVerbose(key + ": " +  systemProperties.get(key));
-        //}
         return systemProperties
     }
 

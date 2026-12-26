@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="fab_color_progress">@color/material_light_white</color>
-    <color name="preference_simple_menu_background">#303030</color>
+    <!-- 语义色的暗色版：同色系更浅的一档，在深色底上保持对比 -->
+    <!-- 测速可用 / 慢 / 不可用：green 300 / orange 300 / red 300 -->
+    <color name="status_ok">#81C784</color>
+    <color name="status_slow">#FFB74D</color>
+    <color name="status_error">#E57373</color>
+    <!-- 日志页：信息沿用原来的 #86C166，警告 orange 300；错误与其它行用主题角色 -->
+    <color name="log_info">#86C166</color>
+    <color name="log_warn">#FFB74D</color>
 </resources>

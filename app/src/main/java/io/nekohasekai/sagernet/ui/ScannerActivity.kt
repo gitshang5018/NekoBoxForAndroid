@@ -3,55 +3,75 @@ package io.nekohasekai.sagernet.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
 import android.view.Menu
 import android.view.MenuItem
+import android.widget.ImageButton
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.TorchState
+import androidx.camera.view.PreviewView
 import androidx.core.content.getSystemService
+import androidx.core.view.ViewCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.switchMap
 import com.google.zxing.Result
-import com.king.zxing.CameraScan
-import com.king.zxing.DefaultCameraScan
+import com.king.camera.scan.AnalyzeResult
+import com.king.camera.scan.BaseCameraScan
+import com.king.camera.scan.CameraScan
+import com.king.camera.scan.util.LogUtils
+import com.king.camera.scan.util.PermissionUtils
 import com.king.zxing.analyze.QRCodeAnalyzer
 import com.king.zxing.util.CodeUtils
-import com.king.zxing.util.LogUtils
-import com.king.zxing.util.PermissionUtils
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.ProfileRepository
 import io.nekohasekai.sagernet.databinding.LayoutScannerBinding
 import io.nekohasekai.sagernet.group.RawUpdater
 import io.nekohasekai.sagernet.ktx.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.max
+import kotlin.math.roundToInt
+import io.nekohasekai.sagernet.database.GroupRepository
 
 
 class ScannerActivity : ThemedActivity(),
-    CameraScan.OnScanResultCallback {
+    CameraScan.OnScanResultCallback<Result> {
 
-    lateinit var binding: LayoutScannerBinding
-    lateinit var cameraScan: CameraScan
+    private val binding by lazy(LazyThreadSafetyMode.NONE) { LayoutScannerBinding.inflate(layoutInflater) }
+
+    // onCreate 里无条件创建、onDestroy 释放（相机权限被拒时也要创建）：真实的生命周期字段，保留 lateinit
+    private lateinit var cameraScan: CameraScan<Result>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         if (Build.VERSION.SDK_INT >= 25) getSystemService<ShortcutManager>()!!.reportShortcutUsed("scan")
-        binding = LayoutScannerBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        setSupportActionBar(findViewById(R.id.toolbar))
-        supportActionBar?.apply {
-            setDisplayHomeAsUpEnabled(true)
-            setHomeAsUpIndicator(R.drawable.ic_navigation_close)
-        }
+        setupCloseToolbar(binding.appbar.toolbar)
 
         // 二维码库
         initCameraScan()
         startCamera()
-        binding.ivFlashlight.setOnClickListener { toggleTorchState() }
+        // 相机异步绑定，预览重启时订阅新相机的实际状态；请求失败时不会误报已开启。
+        binding.previewView.previewStreamState.switchMap { stream ->
+            val camera = cameraScan.camera
+            if (stream == PreviewView.StreamState.STREAMING && camera?.cameraInfo?.hasFlashUnit() == true) {
+                camera.cameraInfo.torchState
+            } else MutableLiveData<Int?>(null)
+        }.observe(this) { binding.ivFlashlight.displayTorchState(it) }
+        binding.ivFlashlight.setOnClickListener { cameraScan.enableTorch(!cameraScan.isTorchEnabled) }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -59,36 +79,23 @@ class ScannerActivity : ThemedActivity(),
         return true
     }
 
-    val importCodeFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) {
-        runOnDefaultDispatcher {
-            try {
-                it.forEachTry { uri ->
-                    val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        ImageDecoder.decodeBitmap(
-                            ImageDecoder.createSource(
-                                contentResolver, uri
-                            )
-                        ) { decoder, _, _ ->
-                            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                            decoder.isMutableRequired = true
+    val importCodeFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        if (!importStarted.compareAndSet(false, true)) return@registerForActivityResult
+        lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.Default) {
+                importScans(uris.map { uri ->
+                    {
+                        val bitmap = decodeQrBitmap(uri)
+                        try {
+                            CodeUtils.parseCodeResult(bitmap)
+                        } finally {
+                            bitmap.recycle()
                         }
-                    } else {
-                        @Suppress("DEPRECATION") MediaStore.Images.Media.getBitmap(
-                            contentResolver, uri
-                        )
                     }
-                    val result = CodeUtils.parseCodeResult(bitmap)
-                    onMainDispatcher {
-                        onScanResultCallback(result, true)
-                    }
-                }
-                finish()
-            } catch (e: Exception) {
-                Logs.w(e)
-                onMainDispatcher {
-                    Toast.makeText(app, e.readableMessage, Toast.LENGTH_LONG).show()
-                }
+                })
             }
+            completeImport(outcome)
         }
     }
 
@@ -101,65 +108,126 @@ class ScannerActivity : ThemedActivity(),
         }
     }
 
-    var finished = AtomicBoolean(false)
-    var importedN = AtomicInteger(0)
+    private val importStarted = AtomicBoolean(false)
+
+    private data class ImportOutcome(
+        var imported: Int = 0,
+        val subscriptions: MutableList<String> = mutableListOf(),
+        val errors: MutableList<String> = mutableListOf(),
+    )
 
     /**
      * 接收扫码结果回调
      * @param result 扫码结果
-     * @return 返回true表示拦截，将不自动执行后续逻辑，为false表示不拦截，默认不拦截
      */
-    override fun onScanResultCallback(result: Result?): Boolean {
-        return onScanResultCallback(result, false)
+    override fun onScanResultCallback(result: AnalyzeResult<Result>) {
+        if (!importStarted.compareAndSet(false, true)) return
+        lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.Default) {
+                importScans(listOf { result.result })
+            }
+            completeImport(outcome)
+        }
     }
 
-    fun onScanResultCallback(result: Result?, multi: Boolean): Boolean {
-        if (!multi && finished.getAndSet(true)) return true
-        if (!multi) finish()
-        runOnDefaultDispatcher {
+    private suspend fun importScans(scans: List<() -> Result?>): ImportOutcome {
+        val outcome = ImportOutcome()
+        for (scan in scans) {
             try {
-                val text = result?.text ?: throw Exception("QR code not found")
-                val results = RawUpdater.parseRaw(text)
-                if (!results.isNullOrEmpty()) {
-                    val currentGroupId = DataStore.selectedGroupForImport()
-                    if (DataStore.selectedGroup != currentGroupId) {
-                        DataStore.selectedGroup = currentGroupId
-                    }
-
-                    for (profile in results) {
-                        ProfileManager.createProfile(currentGroupId, profile)
-                        importedN.addAndGet(1)
-                    }
-                } else {
-                    onMainDispatcher {
-                        Toast.makeText(app, R.string.action_import_err, Toast.LENGTH_SHORT).show()
-                    }
-                }
+                outcome.imported += importScan(scan())
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: SubscriptionFoundException) {
-                startActivity(Intent(this@ScannerActivity, MainActivity::class.java).apply {
-                    action = Intent.ACTION_VIEW
-                    data = e.link.toUri()
-                })
-            } catch (e: Throwable) {
+                outcome.subscriptions.add(e.link)
+            } catch (e: Exception) {
                 Logs.w(e)
-                onMainDispatcher {
-                    var text = getString(R.string.action_import_err)
-                    text += "\n" + e.readableMessage
-                    Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
-                }
+                outcome.errors.add(e.userMessage)
             }
         }
-        return true
+        return outcome
+    }
+
+    private suspend fun importScan(result: Result?): Int {
+        val text = result?.text ?: error("QR code not found")
+        val results = RawUpdater.parseRaw(text)
+            ?.takeIf { it.isNotEmpty() }
+            ?: error(app.getString(R.string.action_import_err))
+        val currentGroupId = GroupRepository.selectedGroupForImport()
+        if (DataStore.selectedGroup != currentGroupId) {
+            DataStore.selectedGroup = currentGroupId
+        }
+        ProfileRepository.createProfiles(currentGroupId, results)
+        return results.size
+    }
+
+    private fun completeImport(outcome: ImportOutcome) {
+        if (outcome.imported > 0) {
+            val message = buildString {
+                append(getString(R.string.action_import_msg))
+                append("\n")
+                append(outcome.imported)
+                append(" profile(s)")
+            }
+            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+        }
+        if (outcome.errors.isNotEmpty()) {
+            val message = buildString {
+                append(getString(R.string.action_import_err))
+                append("\n")
+                append(outcome.errors.distinct().take(3).joinToString("\n"))
+                if (outcome.errors.size > 3) append("\n…")
+            }
+            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+        }
+        for (link in outcome.subscriptions.distinct()) {
+            startActivity(Intent(this, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = link.toUri()
+            })
+        }
+        finish()
+    }
+
+    private fun decodeQrBitmap(uri: Uri): Bitmap {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) {
+                    decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val width = info.size.width
+                val height = info.size.height
+                val largest = max(width, height)
+                if (largest > MAX_QR_BITMAP_DIMENSION) {
+                    val scale = MAX_QR_BITMAP_DIMENSION.toFloat() / largest
+                    decoder.setTargetSize(
+                        (width * scale).roundToInt().coerceAtLeast(1),
+                        (height * scale).roundToInt().coerceAtLeast(1),
+                    )
+                }
+            }
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            val boundsStream = contentResolver.openInputStream(uri) ?: error("Cannot open image")
+            boundsStream.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+            var sampleSize = 1
+            while (max(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_QR_BITMAP_DIMENSION) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, options)
+            } ?: error("Cannot decode image")
+        }
     }
 
     /**
      * 初始化CameraScan
      */
-    fun initCameraScan() {
-        cameraScan = DefaultCameraScan(this, binding.previewView)
+    private fun initCameraScan() {
+        cameraScan = BaseCameraScan(this, binding.previewView)
         cameraScan.setAnalyzer(QRCodeAnalyzer())
         cameraScan.setOnScanResultCallback(this)
-        cameraScan.setNeedAutoZoom(true)
     }
 
     /**
@@ -183,16 +251,11 @@ class ScannerActivity : ThemedActivity(),
         cameraScan.release()
     }
 
-    /**
-     * 切换闪光灯状态（开启/关闭）
-     */
-    protected fun toggleTorchState() {
-        val isTorch = cameraScan.isTorchEnabled
-        cameraScan.enableTorch(!isTorch)
-        binding.ivFlashlight.isSelected = !isTorch
-    }
-
     val CAMERA_PERMISSION_REQUEST_CODE = 0X86
+
+    companion object {
+        private const val MAX_QR_BITMAP_DIMENSION = 2048
+    }
 
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<String>, grantResults: IntArray
@@ -222,10 +285,11 @@ class ScannerActivity : ThemedActivity(),
     override fun onDestroy() {
         releaseCamera()
         super.onDestroy()
-        if (importedN.get() > 0) {
-            var text = getString(R.string.action_import_msg)
-            text += "\n" + importedN.get() + " profile(s)"
-            Toast.makeText(app, text, Toast.LENGTH_LONG).show()
-        }
     }
+}
+
+internal fun ImageButton.displayTorchState(state: Int?) {
+    isEnabled = state != null
+    isSelected = state == TorchState.ON
+    ViewCompat.setStateDescription(this, context.getString(if (isSelected) R.string.on else R.string.off))
 }

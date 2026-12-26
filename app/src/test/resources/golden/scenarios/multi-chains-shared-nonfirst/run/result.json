@@ -1,0 +1,91 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {
+      "6": "c-6-5"
+    },
+    "trafficMap": {
+      "c-6-5": [
+        5,
+        4,
+        3,
+        6
+      ],
+      "proxy": [
+        5,
+        4,
+        2,
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-multi-sh-mihomo",
+      "outbound[1]": "golden-multi-sh-xray",
+      "outbound[2]": "golden-multi-sh-ss-1",
+      "outbound[3]": "golden-multi-sh-mihomo",
+      "outbound[4]": "golden-multi-sh-xray",
+      "outbound[5]": "golden-multi-sh-ss-2"
+    },
+    "boxTagNames": {
+      "c-0-4": "golden-multi-sh-xray",
+      "c-6-4": "golden-multi-sh-xray",
+      "c-6-5": "golden-multi-sh-mihomo",
+      "g-2": "golden-multi-sh-ss-1",
+      "g-3": "golden-multi-sh-ss-2",
+      "proxy": "golden-multi-sh-mihomo"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 4,
+          "port": 33575,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 41143,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "u575316bb70e8e7e4",
+            "password": "p303b768d06e7faa0d203c31de12906e8"
+          }
+        },
+        {
+          "index": 1,
+          "chainIndex": 1,
+          "profileId": 4,
+          "port": 37877,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 43155,
+          "inboundTag": "in-1",
+          "outboundTag": "out-1",
+          "localAuth": {
+            "username": "u575316bb70e8e7e4",
+            "password": "p303b768d06e7faa0d203c31de12906e8"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      33575,
+      37877,
+      41143,
+      43155
+    ],
+    "paths": [],
+    "secrets": [
+      "u575316bb70e8e7e4",
+      "p303b768d06e7faa0d203c31de12906e8"
+    ]
+  }
+}

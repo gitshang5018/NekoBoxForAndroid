@@ -12,6 +12,7 @@ object Key {
     const val APP_EXPERT = "isExpert"
     const val APP_THEME = "appTheme"
     const val NIGHT_THEME = "nightTheme"
+    const val PURE_BLACK = "pureBlack"
     const val SERVICE_MODE = "serviceMode"
     const val MODE_VPN = "vpn"
     const val MODE_PROXY = "proxy"
@@ -57,7 +58,7 @@ object Key {
     const val GLOBAL_ALLOW_INSECURE = "globalAllowInsecure"
 
     const val ACQUIRE_WAKE_LOCK = "acquireWakeLock"
-    const val SHOW_BOTTOM_BAR = "showBottomBar"
+    const val HIDE_FROM_RECENTS = "hideFromRecents"
 
     const val ALLOW_INSECURE_ON_REQUEST = "allowInsecureOnRequest"
 
@@ -65,10 +66,15 @@ object Key {
     const val PROFILE_TRAFFIC_STATISTICS = "profileTrafficStatistics"
 
     const val PROFILE_DIRTY = "profileDirty"
+    const val EDITOR_SESSION = "editorSession"
     const val PROFILE_ID = "profileId"
     const val PROFILE_NAME = "profileName"
     const val PROFILE_GROUP = "profileGroup"
+    const val PROFILE_CORE = "profileCore"
     const val PROFILE_CURRENT = "profileCurrent"
+    const val SETTINGS_RESTORE_GENERATION = "settingsRestoreGeneration"
+    const val RULES_FIRST_CREATE = "rulesFirstCreate"
+    const val LEGACY_ASSETS_MIGRATED = "legacyAssetsMigrated"
 
     const val SERVER_ADDRESS = "serverAddress"
     const val SERVER_PORT = "serverPort"
@@ -89,16 +95,25 @@ object Key {
     const val SERVER_ENCRYPTION = "serverEncryption"
     const val SERVER_ALPN = "serverALPN"
     const val SERVER_CERTIFICATES = "serverCertificates"
+    const val SERVER_CERTIFICATE_FINGERPRINT = "serverCertificateFingerprint"
     const val SERVER_MTU = "serverMTU"
 
     const val SERVER_CONFIG = "serverConfig"
     const val SERVER_CUSTOM = "serverCustom"
     const val SERVER_CUSTOM_OUTBOUND = "serverCustomOutbound"
 
+    // XHTTP 的 extra：编辑器缓存里保存的值，以及交给 JSON 编辑页临时编辑的那份（确认通过校验后才写回前者）
+    const val XHTTP_EXTRA = "xhttpExtra"
+    const val XHTTP_EXTRA_EDIT = "xhttpExtraEdit"
+
+    // 载入编辑器的节点是不是旧版本留下的残缺 xhttp 节点（path 从未落库）；放在编辑缓存里，旋转后仍在
+    const val XHTTP_LOST = "xhttpParametersLost"
+
     const val SERVER_SECURITY_CATEGORY = "serverSecurityCategory"
     const val SERVER_TLS_CAMOUFLAGE_CATEGORY = "serverTlsCamouflageCategory"
     const val SERVER_ECH_CATEORY = "serverECHCategory"
     const val SERVER_WS_CATEGORY = "serverWsCategory"
+    const val SERVER_MUX_CATEGORY = "serverMuxCategory"
     const val SERVER_SS_CATEGORY = "serverSsCategory"
     const val SERVER_HEADERS = "serverHeaders"
     const val SERVER_ALLOW_INSECURE = "serverAllowInsecure"
@@ -136,9 +151,11 @@ object Key {
     const val GROUP_IS_SELECTOR = "groupIsSelector"
     const val GROUP_FRONT_PROXY = "groupFrontProxy"
     const val GROUP_LANDING_PROXY = "groupLandingProxy"
+    const val PROXY_SERVER_NAMESERVER = "proxyServerNameserver"
 
     const val GROUP_SUBSCRIPTION = "groupSubscription"
     const val SUBSCRIPTION_LINK = "subscriptionLink"
+    const val SUBSCRIPTION_LINK_FILE = "subscriptionLinkFile"
     const val SUBSCRIPTION_FORCE_RESOLVE = "subscriptionForceResolve"
     const val SUBSCRIPTION_DEDUPLICATION = "subscriptionDeduplication"
     const val SUBSCRIPTION_UPDATE = "subscriptionUpdate"
@@ -151,12 +168,12 @@ object Key {
 
     const val APP_TLS_VERSION = "appTLSVersion"
     const val ENABLE_CLASH_API = "enableClashAPI"
+    const val CLASH_API_SECRET = "clashApiSecret"
 }
 
 object TunImplementation {
     const val GVISOR = 0
     const val SYSTEM = 1
-    const val MIXED = 2
 }
 
 object IPv6Mode {
@@ -182,6 +199,13 @@ object Action {
     const val CLOSE = "io.nekohasekai.sagernet.CLOSE"
     const val RELOAD = "io.nekohasekai.sagernet.RELOAD"
 
-    // const val SWITCH_WAKE_LOCK = "io.nekohasekai.sagernet.SWITCH_WAKELOCK"
+    // RELOAD 的布尔 extra：为 true 时整个重启服务、按当前设置重新生成配置，不走选择器只切出站的快速路径
+    //（那条路径不重建配置，设置的改动不会生效），见 BaseService.reload
+    const val EXTRA_FULL_RESTART = "moe.nb4a.FULL_RESTART"
+
     const val RESET_UPSTREAM_CONNECTIONS = "moe.nb4a.RESET_UPSTREAM_CONNECTIONS"
+
+    // carries EXTRA_PROFILE_IDS; see TrafficLooper.clearStats
+    const val CLEAR_TRAFFIC_STATISTICS = "moe.nb4a.CLEAR_TRAFFIC_STATISTICS"
+    const val EXTRA_PROFILE_IDS = "moe.nb4a.PROFILE_IDS"
 }

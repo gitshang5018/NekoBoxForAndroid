@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.database.preference
 
 import androidx.preference.PreferenceDataStore
+import java.util.concurrent.CopyOnWriteArraySet
 
 @Suppress("MemberVisibilityCanBePrivate", "unused")
 open class RoomPreferenceDataStore(private val kvPairDao: KeyValuePair.Dao) :
@@ -12,6 +13,17 @@ open class RoomPreferenceDataStore(private val kvPairDao: KeyValuePair.Dao) :
     fun getLong(key: String) = kvPairDao[key]?.long
     fun getString(key: String) = kvPairDao[key]?.string
     fun getStringSet(key: String) = kvPairDao[key]?.stringSet
+
+    // 读出原始记录，供 replaceLongIf 比对
+    fun getPair(key: String) = kvPairDao[key]
+
+    // 键的内容仍与 expected 相同时才写入 value，返回是否写入：读出与写入之间别的进程改过这个键时不覆盖
+    fun replaceLongIf(key: String, expected: KeyValuePair, value: Long): Boolean {
+        val replacement = KeyValuePair(key).put(value)
+        val written = kvPairDao.replaceIf(key, expected.valueType, expected.value, replacement.valueType, replacement.value) > 0
+        if (written) fireChangeListener(key)
+        return written
+    }
     fun reset() = kvPairDao.reset()
 
     override fun getBoolean(key: String, defValue: Boolean) = getBoolean(key) ?: defValue
@@ -63,28 +75,29 @@ open class RoomPreferenceDataStore(private val kvPairDao: KeyValuePair.Dao) :
             fireChangeListener(key)
         }
 
+    // Room 批量插入共用一个事务；提交后再通知，监听器能读到成对的新设置。
+    fun putAll(values: List<KeyValuePair>) {
+        kvPairDao.putAll(values)
+        values.forEach { fireChangeListener(it.key) }
+    }
+
     fun remove(key: String) {
         kvPairDao.delete(key)
         fireChangeListener(key)
     }
 
-    private val listeners = HashSet<OnPreferenceDataStoreChangeListener>()
+    // copy-on-write: iteration walks a snapshot, so a listener may register or
+    // unregister while being notified
+    private val listeners = CopyOnWriteArraySet<OnPreferenceDataStoreChangeListener>()
     private fun fireChangeListener(key: String) {
-        val listeners = synchronized(listeners) {
-            listeners.toList()
-        }
-        listeners.forEach { it.onPreferenceDataStoreChanged(this, key) }
+        for (listener in listeners) listener.onPreferenceDataStoreChanged(this, key)
     }
 
     fun registerChangeListener(listener: OnPreferenceDataStoreChangeListener) {
-        synchronized(listeners) {
-            listeners.add(listener)
-        }
+        listeners.add(listener)
     }
 
     fun unregisterChangeListener(listener: OnPreferenceDataStoreChangeListener) {
-        synchronized(listeners) {
-            listeners.remove(listener)
-        }
+        listeners.remove(listener)
     }
 }

@@ -1,14 +1,11 @@
 package io.nekohasekai.sagernet.fmt.wireguard;
 
-import androidx.annotation.NonNull;
 
 import com.esotericsoftware.kryo.io.ByteBufferInput;
 import com.esotericsoftware.kryo.io.ByteBufferOutput;
 
-import org.jetbrains.annotations.NotNull;
 
 import io.nekohasekai.sagernet.fmt.AbstractBean;
-import io.nekohasekai.sagernet.fmt.KryoConverters;
 
 public class WireGuardBean extends AbstractBean {
 
@@ -18,6 +15,10 @@ public class WireGuardBean extends AbstractBean {
     public String peerPreSharedKey;
     public Integer mtu;
     public String reserved;
+    // seconds; 0 leaves the sing-box peer persistent_keepalive_interval unset
+    public Integer peerKeepalive;
+    // 对端允许的目的网段；构建时保留显式范围，留空沿用默认路由。
+    public String peerAllowedIps;
 
     @Override
     public void initializeDefaultValues() {
@@ -28,11 +29,13 @@ public class WireGuardBean extends AbstractBean {
         if (peerPreSharedKey == null) peerPreSharedKey = "";
         if (mtu == null) mtu = 1420;
         if (reserved == null) reserved = "";
+        if (peerKeepalive == null) peerKeepalive = 0;
+        if (peerAllowedIps == null) peerAllowedIps = "";
     }
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(2);
+        output.writeInt(3);
         super.serialize(output);
         output.writeString(localAddress);
         output.writeString(privateKey);
@@ -40,6 +43,8 @@ public class WireGuardBean extends AbstractBean {
         output.writeString(peerPreSharedKey);
         output.writeInt(mtu);
         output.writeString(reserved);
+        output.writeInt(peerKeepalive);
+        output.writeString(peerAllowedIps);
     }
 
     @Override
@@ -50,8 +55,16 @@ public class WireGuardBean extends AbstractBean {
         privateKey = input.readString();
         peerPublicKey = input.readString();
         peerPreSharedKey = input.readString();
-        mtu = input.readInt();
-        reserved = input.readString();
+        // This fork's history starts at version 2, so every record it wrote carries
+        // both fields and the guards are no-ops. They only matter for a v0/v1 record
+        // restored from an old upstream backup: the version int was already read and
+        // then ignored here, leaving the trailing reads to fail on a short buffer.
+        if (version >= 1) mtu = input.readInt();
+        if (version >= 2) reserved = input.readString();
+        if (version >= 3) {
+            peerKeepalive = input.readInt();
+            peerAllowedIps = input.readString();
+        }
     }
 
     @Override
@@ -59,22 +72,4 @@ public class WireGuardBean extends AbstractBean {
         return false;
     }
 
-    @NotNull
-    @Override
-    public WireGuardBean clone() {
-        return KryoConverters.deserialize(new WireGuardBean(), KryoConverters.serialize(this));
-    }
-
-    public static final Creator<WireGuardBean> CREATOR = new CREATOR<WireGuardBean>() {
-        @NonNull
-        @Override
-        public WireGuardBean newInstance() {
-            return new WireGuardBean();
-        }
-
-        @Override
-        public WireGuardBean[] newArray(int size) {
-            return new WireGuardBean[size];
-        }
-    };
 }

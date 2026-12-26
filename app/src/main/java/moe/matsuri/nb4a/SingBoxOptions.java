@@ -3,15 +3,15 @@ package moe.matsuri.nb4a;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonSerializationContext;
-import com.google.gson.JsonSerializer;
 import com.google.gson.ToNumberPolicy;
 import com.google.gson.TypeAdapter;
 import com.google.gson.TypeAdapterFactory;
 import com.google.gson.annotations.SerializedName;
 import com.google.gson.reflect.TypeToken;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonWriter;
 
-import java.lang.reflect.Type;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +22,57 @@ public class SingBoxOptions {
 
     // base
 
+    // plain reflective gson: converts JsonObject/Map without triggering custom adapters
+    private static final Gson gsonPlain = new GsonBuilder()
+            .setNumberToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
+            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
+            .disableHtmlEscaping()
+            .create();
+
+    // Merges _hack fields on every SingBoxOption during serialization.
+    // The delegate adapter is fetched via the officially supported getDelegateAdapter
+    // pattern, so nested SingBoxOption fields still resolve through this factory.
+    private static final TypeAdapterFactory singBoxOptionFactory = new TypeAdapterFactory() {
+        @Override
+        public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
+            if (!SingBoxOption.class.isAssignableFrom(type.getRawType())) {
+                return null;
+            }
+            final TypeAdapter<T> delegate = gson.getDelegateAdapter(this, type);
+            final TypeAdapter<JsonElement> elementAdapter = gson.getAdapter(JsonElement.class);
+            return new TypeAdapter<T>() {
+                @Override
+                public void write(JsonWriter out, T value) throws IOException {
+                    SingBoxOption src = (SingBoxOption) value;
+                    if (src == null) {
+                        out.nullValue();
+                        return;
+                    }
+                    Map<String, Object> map;
+                    if (src instanceof CustomSingBoxOption) {
+                        map = ((CustomSingBoxOption) src).getBasicMap();
+                    } else {
+                        map = gsonPlain.fromJson(delegate.toJsonTree(value), Map.class);
+                    }
+                    if (src._hack_config_map != null && !src._hack_config_map.isEmpty()) {
+                        Util.INSTANCE.mergeMap(map, src._hack_config_map);
+                    }
+                    if (src._hack_custom_config != null && !src._hack_custom_config.isBlank()) {
+                        Util.INSTANCE.mergeJSON(map, src._hack_custom_config);
+                    }
+                    elementAdapter.write(out, gsonPlain.toJsonTree(map));
+                }
+
+                @Override
+                public T read(JsonReader in) throws IOException {
+                    return delegate.read(in);
+                }
+            };
+        }
+    };
+
     private static final Gson gsonSingbox = new GsonBuilder()
-            .registerTypeHierarchyAdapter(SingBoxOption.class, new SingBoxOptionSerializer())
+            .registerTypeAdapterFactory(singBoxOptionFactory)
             .setPrettyPrinting()
             .setNumberToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
             .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
@@ -65,36 +114,6 @@ public class SingBoxOptions {
         }
     }
 
-    // 自定义序列化器
-    public static class SingBoxOptionSerializer implements JsonSerializer<SingBoxOption> {
-        @Override
-        public JsonElement serialize(SingBoxOption src, Type typeOfSrc, JsonSerializationContext context) {
-            // 拿到原始的 delegate（默认序列化器）
-            TypeAdapter<?> delegate = gsonSingbox.getDelegateAdapter(
-                    new TypeAdapterFactory() {
-                        @Override
-                        public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
-                            return null; // 返回 null，表示只作为“跳过当前自定义”的 marker
-                        }
-                    },
-                    TypeToken.get(src.getClass())
-            );
-            Map<String, Object> map;
-            if (src instanceof CustomSingBoxOption) {
-                map = ((CustomSingBoxOption) src).getBasicMap();
-            } else {
-                map = gsonSingbox.fromJson(((TypeAdapter<SingBoxOption>) delegate).toJson(src), Map.class);
-            }
-            if (src._hack_config_map != null && !src._hack_config_map.isEmpty()) {
-                Util.INSTANCE.mergeMap(map, src._hack_config_map);
-            }
-            if (src._hack_custom_config != null && !src._hack_custom_config.isBlank()) {
-                Util.INSTANCE.mergeJSON(map, src._hack_custom_config);
-            }
-            return gsonSingbox.toJsonTree(map);
-        }
-    }
-
     // custom classes
 
     public static class User {
@@ -113,13 +132,13 @@ public class SingBoxOptions {
 
         public List<SingBoxOption> outbounds;
 
+        public List<SingBoxOption> endpoints;
+
         public RouteOptions route;
 
         public ExperimentalOptions experimental;
 
     }
-
-    // paste generate output here
 
     public static class ClashAPIOptions extends SingBoxOption {
 
@@ -329,19 +348,34 @@ public class SingBoxOptions {
 
     public static class DNSServerOptions extends SingBoxOption {
 
+        public String type;
+
         public String tag;
 
-        public String address;
+        public String server;
 
-        public String address_resolver;
+        public Integer server_port;
 
-        public String address_strategy;
+        public String path;
 
-        public Long address_fallback_delay;
+        public String domain_resolver;
 
-        public String strategy;
+        // neko-sequential member tags (libcore-only transport type)
+        public List<String> servers;
+
+        public String inet4_range;
+
+        public String inet6_range;
 
         public String detour;
+
+    }
+
+    public static class DomainResolveOptions extends SingBoxOption {
+
+        public String server;
+
+        public String strategy;
 
     }
 
@@ -938,14 +972,6 @@ public class SingBoxOptions {
 
     }
 
-    public static class OnDemandOptions extends SingBoxOption {
-
-        public Boolean enabled;
-
-        public List<OnDemandRule> rules;
-
-    }
-
     public static class OnDemandRule extends SingBoxOption {
 
         public String action;
@@ -1062,6 +1088,9 @@ public class SingBoxOptions {
         public String default_interface;
 
         public Integer default_mark;
+
+        // safety net for dialers without an explicit domain_resolver
+        public DomainResolveOptions default_domain_resolver;
 
     }
 
@@ -1864,6 +1893,12 @@ public class SingBoxOptions {
 
     }
 
+    // 私有兼容出站使用整证书摘要，不冒充上游的 SPKI 字段。
+    public static class AnyTLSCompatibilityTLSOptions extends OutboundTLSOptions {
+        public String certificate_policy;
+        public String certificate_fingerprint;
+    }
+
     public static class OutboundTLSOptions extends SingBoxOption {
 
         public Boolean enabled;
@@ -2474,16 +2509,6 @@ public class SingBoxOptions {
 
     }
 
-    public static class V2RayHTTPUpgradeOptions extends SingBoxOption {
-
-        public String host;
-
-        public String path;
-
-        public Map<String, String> headers;
-
-    }
-
     public static class VLESSInboundOptions extends SingBoxOption {
 
         // Generate note: nested type ListenOptions
@@ -2804,6 +2829,9 @@ public class SingBoxOptions {
         public Integer mtu;
 
         // Generate note: Listable
+        public List<String> address;
+
+        // Generate note: Listable
         public List<String> inet4_address;
 
         // Generate note: Listable
@@ -2867,82 +2895,6 @@ public class SingBoxOptions {
 
     }
 
-    public static class Inbound_RedirectOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-    }
-
-    public static class Inbound_TProxyOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public String network;
-
-    }
-
     public static class Inbound_DirectOptions extends Inbound {
 
         // Generate note: nested type ListenOptions
@@ -2986,88 +2938,6 @@ public class SingBoxOptions {
 
     }
 
-    public static class Inbound_SocksOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public List<User> users;
-
-    }
-
-    public static class Inbound_HTTPOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public List<User> users;
-
-        public Boolean set_system_proxy;
-
-        public InboundTLSOptions tls;
-
-    }
-
     public static class Inbound_MixedOptions extends Inbound {
 
         // Generate note: nested type ListenOptions
@@ -3108,477 +2978,6 @@ public class SingBoxOptions {
         public Boolean set_system_proxy;
 
         public InboundTLSOptions tls;
-
-    }
-
-    public static class Inbound_ShadowsocksOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public String network;
-
-        public String method;
-
-        public String password;
-
-        public List<ShadowsocksUser> users;
-
-        public List<ShadowsocksDestination> destinations;
-
-    }
-
-    public static class Inbound_VMessOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public List<VMessUser> users;
-
-        public InboundTLSOptions tls;
-
-        public V2RayTransportOptions transport;
-
-    }
-
-    public static class Inbound_TrojanOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public List<TrojanUser> users;
-
-        public InboundTLSOptions tls;
-
-        public ServerOptions fallback;
-
-        public Map<String, ServerOptions> fallback_for_alpn;
-
-        public V2RayTransportOptions transport;
-
-    }
-
-    public static class Inbound_NaiveOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public List<User> users;
-
-        public String network;
-
-        public InboundTLSOptions tls;
-
-    }
-
-    public static class Inbound_HysteriaOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public String up;
-
-        public Integer up_mbps;
-
-        public String down;
-
-        public Integer down_mbps;
-
-        public String obfs;
-
-        public List<HysteriaUser> users;
-
-        public Long recv_window_conn;
-
-        public Long recv_window_client;
-
-        public Integer max_conn_client;
-
-        public Boolean disable_mtu_discovery;
-
-        public InboundTLSOptions tls;
-
-    }
-
-    public static class Inbound_ShadowTLSOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public Integer version;
-
-        public String password;
-
-        public List<ShadowTLSUser> users;
-
-        public ShadowTLSHandshakeOptions handshake;
-
-        public Map<String, ShadowTLSHandshakeOptions> handshake_for_server_name;
-
-        public Boolean strict_mode;
-
-    }
-
-    public static class Inbound_VLESSOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public List<VLESSUser> users;
-
-        public InboundTLSOptions tls;
-
-        public V2RayTransportOptions transport;
-
-    }
-
-    public static class Inbound_TUICOptions extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public List<TUICUser> users;
-
-        public String congestion_control;
-
-        public Long auth_timeout;
-
-        public Boolean zero_rtt_handshake;
-
-        public Long heartbeat;
-
-        public InboundTLSOptions tls;
-
-    }
-
-    public static class Inbound_Hysteria2Options extends Inbound {
-
-        // Generate note: nested type ListenOptions
-        public String listen;
-
-        public Integer listen_port;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public Long udp_timeout;
-
-        public Boolean proxy_protocol;
-
-        public Boolean proxy_protocol_accept_no_header;
-
-        public String detour;
-
-        // Generate note: nested type InboundOptions
-        public Boolean sniff;
-
-        public Boolean sniff_override_destination;
-
-        public Long sniff_timeout;
-
-        public String domain_strategy;
-
-        // End of public InboundOptions ;
-
-        // End of public ListenOptions ;
-
-        public Integer up_mbps;
-
-        public Integer down_mbps;
-
-        public Hysteria2Obfs obfs;
-
-        public List<Hysteria2User> users;
-
-        public Boolean ignore_client_bandwidth;
-
-        public InboundTLSOptions tls;
-
-        public String masquerade;
-
-    }
-
-    public static class Outbound_DirectOptions extends Outbound {
-
-        // Generate note: nested type DialerOptions
-        public String detour;
-
-        public String bind_interface;
-
-        public String inet4_bind_address;
-
-        public String inet6_bind_address;
-
-        public String protect_path;
-
-        public Integer routing_mark;
-
-        public Boolean reuse_addr;
-
-        public Long connect_timeout;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public String domain_strategy;
-
-        public Long fallback_delay;
-
-        // End of public DialerOptions ;
-
-        public String override_address;
-
-        public Integer override_port;
-
-        public Integer proxy_protocol;
 
     }
 
@@ -3851,7 +3250,15 @@ public class SingBoxOptions {
 
     }
 
-    public static class Outbound_WireGuardOptions extends Outbound {
+    public static class Endpoint extends SingBoxOption {
+
+        public String type;
+
+        public String tag;
+
+    }
+
+    public static class Endpoint_WireGuardOptions extends Endpoint {
 
         // Generate note: nested type DialerOptions
         public String detour;
@@ -3883,36 +3290,43 @@ public class SingBoxOptions {
 
         // End of public DialerOptions ;
 
-        public Boolean system_interface;
+        public Boolean system;
 
-        public String interface_name;
+        public String name;
 
         // Generate note: Listable
-        public List<String> local_address;
+        public List<String> address;
 
         public String private_key;
 
-        public List<WireGuardPeer> peers;
+        public Integer listen_port;
 
-        // Generate note: nested type ServerOptions
-        public String server;
+        public List<Endpoint_WireGuardPeer> peers;
 
-        public Integer server_port;
-
-        // End of public ServerOptions ;
-
-        public String peer_public_key;
-
-        public String pre_shared_key;
-
-        // Generate note: Base64 String
-        public String reserved;
+        public String udp_timeout;
 
         public Integer workers;
 
         public Integer mtu;
 
-        public String network;
+    }
+
+    public static class Endpoint_WireGuardPeer extends SingBoxOption {
+
+        public String address;
+
+        public Integer port;
+
+        public String public_key;
+
+        public String pre_shared_key;
+
+        // Generate note: Listable
+        public List<String> allowed_ips;
+
+        public Integer persistent_keepalive_interval;
+
+        public List<Integer> reserved;
 
     }
 
@@ -3983,48 +3397,6 @@ public class SingBoxOptions {
         public List<String> server_ports;
 
         public String hop_interval;
-
-    }
-
-    public static class Outbound_TorOptions extends Outbound {
-
-        // Generate note: nested type DialerOptions
-        public String detour;
-
-        public String bind_interface;
-
-        public String inet4_bind_address;
-
-        public String inet6_bind_address;
-
-        public String protect_path;
-
-        public Integer routing_mark;
-
-        public Boolean reuse_addr;
-
-        public Long connect_timeout;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public String domain_strategy;
-
-        public Long fallback_delay;
-
-        // End of public DialerOptions ;
-
-        public String executable_path;
-
-        public List<String> extra_args;
-
-        public String data_directory;
-
-        public Map<String, String> torrc;
 
     }
 
@@ -4134,61 +3506,6 @@ public class SingBoxOptions {
 
     }
 
-    public static class Outbound_ShadowsocksROptions extends Outbound {
-
-        // Generate note: nested type DialerOptions
-        public String detour;
-
-        public String bind_interface;
-
-        public String inet4_bind_address;
-
-        public String inet6_bind_address;
-
-        public String protect_path;
-
-        public Integer routing_mark;
-
-        public Boolean reuse_addr;
-
-        public Long connect_timeout;
-
-        public Boolean tcp_fast_open;
-
-        public Boolean tcp_multi_path;
-
-        public Boolean udp_fragment;
-
-
-        public String domain_strategy;
-
-        public Long fallback_delay;
-
-        // End of public DialerOptions ;
-
-        // Generate note: nested type ServerOptions
-        public String server;
-
-        public Integer server_port;
-
-        // End of public ServerOptions ;
-
-        public String method;
-
-        public String password;
-
-        public String obfs;
-
-        public String obfs_param;
-
-        public String protocol;
-
-        public String protocol_param;
-
-        public String network;
-
-    }
-
     public static class Outbound_VLESSOptions extends Outbound {
 
         // Generate note: nested type DialerOptions
@@ -4295,7 +3612,8 @@ public class SingBoxOptions {
 
         public Boolean zero_rtt_handshake;
 
-        public Long heartbeat;
+        // badoption.Duration: JSON string ("10s"); a number would be nanoseconds
+        public String heartbeat;
 
         public String network;
 
@@ -4366,18 +3684,6 @@ public class SingBoxOptions {
 
         @SerializedName("default")
         public String default_;
-
-    }
-
-    public static class Outbound_URLTestOptions extends Outbound {
-
-        public List<String> outbounds;
-
-        public String url;
-
-        public Long interval;
-
-        public Integer tolerance;
 
     }
 
@@ -4530,9 +3836,18 @@ public class SingBoxOptions {
 
         public String server;
 
+        public String action;
+
+        public String rcode;
+
+        public String strategy;
+
         public Boolean disable_cache;
 
         public Integer rewrite_ttl;
+
+        // neko: on query failure, continue matching the next DNS rule
+        public Boolean fallback;
 
     }
 
@@ -4588,7 +3903,7 @@ public class SingBoxOptions {
 
     }
 
-    // sing-box Options 生成器已经坏了，以下是从 husi 抄的
+    // 以下 AnyTLS 字段参考 husi。
 
     public static class Outbound_AnyTLSOptions extends Outbound {
 

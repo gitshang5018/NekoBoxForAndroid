@@ -23,10 +23,10 @@
             app:title="@string/wireguard_local_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
+            app:dialogLayout="@layout/layout_password_dialog"
             app:icon="@drawable/ic_baseline_vpn_key_24"
             app:key="privateKey"
-            app:title="@string/ssh_private_key"
-            app:useSimpleSummaryProvider="true" />
+            app:title="@string/ssh_private_key" />
         <EditTextPreference
             app:icon="@drawable/ic_action_copyright"
             app:key="peerPublicKey"
@@ -47,6 +47,17 @@
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="reserved"
             app:title="Reserved"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:defaultValue="0"
+            app:icon="@drawable/ic_baseline_update_24"
+            app:key="peerKeepalive"
+            app:title="@string/wireguard_peer_keepalive"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_domain_24"
+            app:key="peerAllowedIps"
+            app:title="@string/wireguard_peer_allowed_ips"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 

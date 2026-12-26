@@ -1,0 +1,72 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": 1,
+    "profileTagMap": {
+      "1": "golden-selfl-vmess",
+      "2": "golden-selfl-xray"
+    },
+    "trafficMap": {
+      "golden-selfl-vmess": [
+        11,
+        1,
+        10
+      ],
+      "golden-selfl-xray": [
+        11,
+        2,
+        10
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[1]": "golden-selfl-landing",
+      "outbound[2]": "golden-selfl-vmess",
+      "outbound[3]": "golden-selfl-front",
+      "outbound[4]": "golden-selfl-landing",
+      "outbound[5]": "golden-selfl-xray"
+    },
+    "boxTagNames": {
+      "c-1-1": "golden-selfl-vmess",
+      "c-2-2": "golden-selfl-xray",
+      "g-10": "golden-selfl-front",
+      "golden-selfl-vmess": "golden-selfl-landing",
+      "golden-selfl-xray": "golden-selfl-landing"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 1,
+          "profileId": 2,
+          "port": 37353,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 43869,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "u7835f445ba272152",
+            "password": "p8bae8fee9065fbc042b5fbea817abafb"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      37353,
+      43869
+    ],
+    "paths": [],
+    "secrets": [
+      "u7835f445ba272152",
+      "p8bae8fee9065fbc042b5fbea817abafb"
+    ]
+  }
+}

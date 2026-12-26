@@ -1,0 +1,169 @@
+{
+  "dns": {
+    "final": "dns-direct",
+    "rules": [
+      {
+        "domain": [
+          "hy1-first.example.com"
+        ],
+        "inbound": [
+          "plugin-dns-in"
+        ],
+        "server": "dns-node-1"
+      },
+      {
+        "inbound": [
+          "plugin-dns-in"
+        ],
+        "server": "dns-direct"
+      },
+      {
+        "domain": [
+          "hy1-exit.example.org",
+          "hy1-first.example.com"
+        ],
+        "fallback": true,
+        "server": "dns-group-0",
+        "strategy": "prefer_ipv4"
+      },
+      {
+        "domain": [
+          "hy1-exit.example.org",
+          "hy1-first.example.com"
+        ],
+        "fallback": true,
+        "server": "dns-group-1",
+        "strategy": "prefer_ipv4"
+      }
+    ],
+    "servers": [
+      {
+        "detour": "direct",
+        "tag": "dns-local",
+        "type": "local"
+      },
+      {
+        "domain_resolver": "dns-local",
+        "path": "/dns-query",
+        "server": "192.0.2.53",
+        "tag": "dns-direct",
+        "type": "https"
+      },
+      {
+        "domain_resolver": "dns-local",
+        "path": "/dns-query",
+        "server": "dns.example.org",
+        "tag": "dns-group-0",
+        "type": "https"
+      },
+      {
+        "domain_resolver": "dns-local",
+        "server": "192.0.2.1",
+        "tag": "dns-group-1",
+        "type": "udp"
+      },
+      {
+        "servers": [
+          "dns-group-0",
+          "dns-group-1",
+          "dns-direct"
+        ],
+        "tag": "dns-node-1",
+        "type": "neko-sequential"
+      }
+    ],
+    "strategy": "prefer_ipv4"
+  },
+  "endpoints": [],
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 45143,
+      "override_address": "hy1-exit.example.org",
+      "override_port": 8443,
+      "tag": "c-0-mapping-4",
+      "type": "direct"
+    },
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 33327,
+      "override_address": "hy1-middle.example.net",
+      "override_port": 8443,
+      "tag": "c-0-mapping-3",
+      "type": "direct"
+    },
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 45083,
+      "network": "udp",
+      "tag": "plugin-dns-in",
+      "type": "direct"
+    }
+  ],
+  "log": {
+    "level": "panic"
+  },
+  "outbounds": [
+    {
+      "server": "127.0.0.1",
+      "server_port": 39381,
+      "tag": "proxy",
+      "type": "socks"
+    },
+    {
+      "server": "127.0.0.1",
+      "server_port": 45579,
+      "tag": "c-0-3",
+      "type": "socks"
+    },
+    {
+      "server": "127.0.0.1",
+      "server_port": 44297,
+      "tag": "g-2",
+      "type": "socks"
+    },
+    {
+      "tag": "direct",
+      "type": "direct"
+    },
+    {
+      "tag": "bypass",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "dns-direct"
+    },
+    "final": "proxy",
+    "rule_set": [],
+    "rules": [
+      {
+        "action": "hijack-dns",
+        "inbound": [
+          "plugin-dns-in"
+        ]
+      },
+      {
+        "action": "resolve",
+        "inbound": [
+          "c-0-mapping-4"
+        ],
+        "server": "dns-node-1"
+      },
+      {
+        "inbound": [
+          "c-0-mapping-4"
+        ],
+        "outbound": "c-0-3"
+      },
+      {
+        "inbound": [
+          "c-0-mapping-3"
+        ],
+        "outbound": "g-2"
+      }
+    ]
+  }
+}

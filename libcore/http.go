@@ -1,29 +1,18 @@
 package libcore
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
-	"crypto/x509"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"libcore/device"
-	"libcore/ech"
-	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strconv"
-	"sync"
-	"sync/atomic"
 	"time"
 
-	"github.com/sagernet/quic-go"
-	"github.com/sagernet/quic-go/http3"
 	"github.com/sagernet/sing/common/metadata"
 	"github.com/sagernet/sing/protocol/socks"
 	"github.com/sagernet/sing/protocol/socks/socks5"
@@ -31,12 +20,32 @@ import (
 
 var errFailConnectSocks5 = errors.New("fail connect socks5")
 
+// StrictSocks5 下本地代理失败时返回的错误：提示用户为什么不回退直连、怎么自救
+var errSocks5Strict = errors.New("local proxy failed and direct fallback is disabled while the proxy-only service is running; stop the service to update directly")
+
+const (
+	// httpDialTimeout bounds connection establishment.
+	httpDialTimeout = 10 * time.Second
+	// httpResponseHeaderTimeout bounds waiting for response headers once the
+	// request is written; it catches servers that accept and never respond.
+	httpResponseHeaderTimeout = 10 * time.Second
+	// httpOverallTimeout bounds a whole request including the body read.
+	// Bodies are capped at maxContentSize, so this leaves room for slow
+	// servers while still bounding a stalled transfer (a JNI call blocked
+	// forever would wedge the group update holding its cross-process lock).
+	httpOverallTimeout = 3 * time.Minute
+)
+
+// HTTPClient configuration methods (RestrictedTLS, ModernTLS, TrySocks5,
+// StrictSocks5, TryH3Direct, KeepAlive) mutate the shared client
+// without synchronization, while NewRequest snapshots the TLS config with
+// Clone and gomobile may invoke exported methods from any thread: call them
+// single-threaded, before the first NewRequest.
 type HTTPClient interface {
 	RestrictedTLS()
 	ModernTLS()
-	PinnedTLS12()
-	PinnedSHA256(sumHex string)
 	TrySocks5(port int32)
+	StrictSocks5()
 	TryH3Direct()
 	KeepAlive()
 	NewRequest() HTTPRequest
@@ -45,20 +54,20 @@ type HTTPClient interface {
 
 type HTTPRequest interface {
 	SetURL(link string) error
-	SetMethod(method string)
-	SetHeader(key string, value string)
-	SetContent(content []byte)
-	SetContentString(content string)
 	SetUserAgent(userAgent string)
 	AllowInsecure()
 	Execute() (HTTPResponse, error)
 }
 
+// HTTPResponse must be either consumed (GetContentString/WriteTo)
+// or closed: the response body ties up the underlying connection and, for a
+// response from an H3-direct race, the winning h3 transport's UDP socket and
+// receive goroutine leak until process exit if the body is never closed.
 type HTTPResponse interface {
 	GetHeader(string) *StringBox
-	GetContent() ([]byte, error)
 	GetContentString() (*StringBox, error)
 	WriteTo(path string) error
+	Close()
 }
 
 var (
@@ -72,84 +81,131 @@ type httpClient struct {
 	h1h2Transport http.Transport
 	h1h2Client    http.Client
 	trySocks5     bool
+	strictSocks5  bool
 	tryH3Direct   bool
 }
 
 func NewHttpClient() HTTPClient {
+	defer device.DeferPanicToError("NewHttpClient", nil)
+
+	// 自定义 CA 由 InitCore 的后台 goroutine 异步加载（见 assetsReady）：
+	// 订阅更新等路径在进程启动后立刻就会发 TLS 请求，可能抢在 CA 加载完成前
+	// 校验证书，这里同 NewSingBoxInstance 一样等待（主进程只等 CA 读取，
+	// 毫秒级；:bg 还会等 extractAssets，仅 APK 升级后首次启动时较长）
+	waitAssetsReady()
+
 	client := new(httpClient)
-	client.h1h2Client.Transport = &client.h1h2Transport
+	client.h1h2Client = *newDownloadClient(&client.h1h2Transport, httpOverallTimeout)
 	client.h1h2Transport.TLSClientConfig = &client.tls
 	client.h1h2Transport.DisableKeepAlives = true
+	client.h1h2Transport.DialContext = newHTTPDialer().DialContext
+	client.h1h2Transport.ResponseHeaderTimeout = httpResponseHeaderTimeout
 	return client
 }
 
+// newHTTPDialer 是 NewHttpClient、TrySocks5 与 echTransport 共用的拨号器，
+// 各处的拨号超时由此保持一致
+func newHTTPDialer() *net.Dialer {
+	return &net.Dialer{Timeout: httpDialTimeout, KeepAlive: 30 * time.Second}
+}
+
+// ModernTLS requires TLS 1.2 or later.
+// Must be called before the first NewRequest; see HTTPClient.
 func (c *httpClient) ModernTLS() {
+	defer device.DeferPanicToError("http ModernTLS", nil)
+
 	c.tls.MinVersion = tls.VersionTLS12
-	// c.tls.CipherSuites = nekoutils.Map(tls.CipherSuites(), func(it *tls.CipherSuite) uint16 { return it.ID })
 }
 
+// RestrictedTLS requires TLS 1.3.
+// Must be called before the first NewRequest; see HTTPClient.
 func (c *httpClient) RestrictedTLS() {
+	defer device.DeferPanicToError("http RestrictedTLS", nil)
+
 	c.tls.MinVersion = tls.VersionTLS13
-	// c.tls.CipherSuites = nekoutils.Map(nekoutils.Filter(tls.CipherSuites(), func(it *tls.CipherSuite) bool {
-	// 	return nekoutils.Contains(it.SupportedVersions, uint16(tls.VersionTLS13))
-	// }), func(it *tls.CipherSuite) uint16 {
-	// 	return it.ID
-	// })
 }
 
-func (c *httpClient) PinnedTLS12() {
-	c.tls.MinVersion = tls.VersionTLS12
-	c.tls.MaxVersion = tls.VersionTLS12
-}
-
-func (c *httpClient) PinnedSHA256(sumHex string) {
-	c.tls.VerifyPeerCertificate = func(rawCerts [][]byte, verifiedChains [][]*x509.Certificate) error {
-		for _, rawCert := range rawCerts {
-			certSum := sha256.Sum256(rawCert)
-			if sumHex == hex.EncodeToString(certSum[:]) {
-				return nil
-			}
-		}
-		return errors.New("pinned sha256 sum mismatch")
-	}
-}
-
+// TrySocks5 dials through the local socks5 proxy at port, falling back to a
+// direct dial when the proxy is unreachable (unless TryH3Direct is set).
+// Must be called before the first NewRequest; see HTTPClient.
 func (c *httpClient) TrySocks5(port int32) {
-	dialer := new(net.Dialer)
+	defer device.DeferPanicToError("http TrySocks5", nil)
+
+	dialer := newHTTPDialer()
 	c.h1h2Transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		for {
-			socksConn, err := dialer.DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(int(port)))
-			if err != nil {
-				if c.tryH3Direct {
-					return nil, errFailConnectSocks5
-				}
-				break
-			}
+		socksConn, err := dialer.DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(int(port)))
+		if err == nil {
+			// ClientHandshake5 是阻塞读写且不感知 ctx：加 deadline 兜底，
+			// 否则对端不应答时握手会无限挂起，泄漏 goroutine 和 fd
+			socksConn.SetDeadline(time.Now().Add(httpDialTimeout))
 			_, err = socks.ClientHandshake5(socksConn, socks5.CommandConnect, metadata.ParseSocksaddr(addr), "", "")
-			if err != nil {
-				if c.tryH3Direct {
-					return nil, errFailConnectSocks5
-				}
-				break
+			// 握手超时说明本地代理在跑、只是没及时应答：直接报错，回退直连会让请求绕过代理。
+			// 连接被拒、被重置等说明本地代理没在跑或坏了，照旧回退；代理回 CONNECT 失败应答也回退。
+			// 原则：本地代理明确表示不行才回退，只是慢则报错。
+			// 节点失效通常走不到回退：流量嗅探开着时（默认），sing-box 不等出站拨号就先回 CONNECT
+			// 成功，嗅探到首包才拨出站，这里握手成功、请求随后以 EOF 失败。关掉嗅探时才会收到
+			// CONNECT 失败应答，但回退也救不了失效节点：VPN 模式下应用自己的流量同样进隧道，
+			// 「直连」仍经同一节点出站。节点失效时要换节点，或停止服务后再更新（服务没跑时直连）
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				socksConn.Close()
+				return nil, err
 			}
-			return socksConn, err
 		}
-		return dialer.DialContext(ctx, network, addr)
+		if err != nil {
+			if socksConn != nil {
+				socksConn.Close()
+			}
+			if c.strictSocks5 {
+				return nil, fmt.Errorf("%w: %v", errSocks5Strict, err)
+			}
+			if c.tryH3Direct {
+				return nil, errFailConnectSocks5
+			}
+			// 直连回退用的是纯 net.Dialer，不经过 VPN protect：VPN 运行中且
+			// 本地 socks 不可达时，这部分 "direct" 流量会被自身 tun 捕获、
+			// 经代理出站。触发条件苛刻，行为与上游一致，故保持现状不改。
+			// no H3 fallback: dial the target directly instead
+			return dialer.DialContext(ctx, network, addr)
+		}
+		// 握手成功后清零 deadline，之后的读写超时由 HTTP 层接管
+		socksConn.SetDeadline(time.Time{})
+		return socksConn, nil
 	}
 	c.trySocks5 = true
 }
 
+// StrictSocks5 关掉 TrySocks5 的直连回退：本地代理拨不通、握手失败或回 CONNECT 失败
+// 时直接报错，也不走 TryH3Direct 的直连竞速。仅代理（无 VPN）模式下服务在跑时由
+// Kotlin 侧开启——那时直连是真直连物理网络，会把请求地址暴露给运营商；VPN 模式下
+// 直连会被 tun 捕获，服务没跑时直连本就是预期行为，都不必开。
+// Must be called before the first NewRequest; see HTTPClient.
+func (c *httpClient) StrictSocks5() {
+	defer device.DeferPanicToError("http StrictSocks5", nil)
+
+	c.strictSocks5 = true
+}
+
+// TryH3Direct races an ECH-capable TLS request against HTTP/3.
+// Must be called before the first NewRequest; see HTTPClient.
 func (c *httpClient) TryH3Direct() {
+	defer device.DeferPanicToError("http TryH3Direct", nil)
+
 	c.tryH3Direct = true
 }
 
+// KeepAlive enables connection reuse and HTTP/2 on the shared transport.
+// Must be called before the first NewRequest; see HTTPClient.
 func (c *httpClient) KeepAlive() {
+	defer device.DeferPanicToError("http KeepAlive", nil)
+
 	c.h1h2Transport.ForceAttemptHTTP2 = true
 	c.h1h2Transport.DisableKeepAlives = false
 }
 
 func (c *httpClient) NewRequest() HTTPRequest {
-	req := &httpRequest{httpClient: c}
+	defer device.DeferPanicToError("http NewRequest", nil)
+
+	req := &httpRequest{client: c, tls: c.tls.Clone()}
 	req.request = http.Request{
 		Method: "GET",
 		Header: http.Header{},
@@ -157,23 +213,50 @@ func (c *httpClient) NewRequest() HTTPRequest {
 	return req
 }
 
+// perRequestTransport clones the shared transport for a request whose TLS config
+// differs from the client's — Clone carries every option the client set (dialer,
+// timeouts, ForceAttemptHTTP2), so this cannot drift out of sync with
+// NewHttpClient/TrySocks5/KeepAlive.
+func (r *httpRequest) perRequestTransport() *http.Transport {
+	t := r.client.h1h2Transport.Clone()
+	t.TLSClientConfig = r.tls
+	t.DisableKeepAlives = true // an isolated pool must not outlive the request
+	return t
+}
+
 func (c *httpClient) Close() {
+	defer device.DeferPanicToError("http Close", nil)
+
 	c.h1h2Transport.CloseIdleConnections()
 }
 
 type httpRequest struct {
-	*httpClient
+	client *httpClient
+	// tls is a per-request clone of the client's config, so a request
+	// changing it (AllowInsecure) cannot disable verification for every later
+	// request on the same client. The shared transport keeps using the client's
+	// own config; see perRequestTransport.
+	tls *tls.Config
+	// set once the clone diverges from the client's config, so Execute knows
+	// it cannot use the shared transport
+	ownTLS  bool
 	request http.Request
 }
 
 func (r *httpRequest) AllowInsecure() {
+	defer device.DeferPanicToError("http AllowInsecure", nil)
+
 	r.tls.InsecureSkipVerify = true
+	r.ownTLS = true
 }
 
 func (r *httpRequest) SetURL(link string) (err error) {
+	defer device.DeferPanicToError("http SetURL", func(err_ error) { err = err_ })
+
 	r.request.URL, err = url.Parse(link)
 	if err != nil {
-		return
+		// url.Parse 的报错带整条原文，内层错误也引用输入片段（端口、转义、主机里的字符），一律换成固定文案
+		return errInvalidURL
 	}
 	if r.request.URL.User != nil {
 		user := r.request.URL.User.Username()
@@ -183,219 +266,51 @@ func (r *httpRequest) SetURL(link string) (err error) {
 	return
 }
 
-func (r *httpRequest) SetMethod(method string) {
-	r.request.Method = method
-}
-
-func (r *httpRequest) SetHeader(key string, value string) {
-	r.request.Header.Set(key, value)
-}
-
 func (r *httpRequest) SetUserAgent(userAgent string) {
+	defer device.DeferPanicToError("http SetUserAgent", nil)
+
 	r.request.Header.Set("User-Agent", userAgent)
 }
 
-func (r *httpRequest) SetContent(content []byte) {
-	buffer := bytes.Buffer{}
-	buffer.Write(content)
-	r.request.Body = io.NopCloser(bytes.NewReader(buffer.Bytes()))
-	r.request.ContentLength = int64(len(content))
-}
-
-func (r *httpRequest) SetContentString(content string) {
-	r.SetContent([]byte(content))
-}
-
-func (r *httpRequest) Execute() (HTTPResponse, error) {
-	defer device.DeferPanicToError("http execute", func(err error) { log.Println(err) })
+func (r *httpRequest) Execute() (resp HTTPResponse, err error) {
+	defer device.DeferPanicToError("http execute", func(err_ error) { err = err_ })
 	// full direct
-	if r.tryH3Direct && !r.trySocks5 {
+	if r.client.tryH3Direct && !r.client.trySocks5 {
 		return r.doH3Direct()
 	}
-	response, err := r.h1h2Client.Do(&r.request)
+	client := &r.client.h1h2Client
+	// ownTransport is set only when this request needs an isolated transport;
+	// its idle pool is then tied to the response's Close below, since nobody
+	// else ever closes it (DisableKeepAlives only stops reuse).
+	var ownTransport *http.Transport
+	if r.ownTLS {
+		// this request's TLS config differs from the client's; give it an
+		// isolated transport instead of rewriting the shared one
+		ownTransport = r.perRequestTransport()
+		client = newDownloadClient(ownTransport, client.Timeout)
+	}
+	response, err := client.Do(&r.request)
+	if err == nil && response.StatusCode != http.StatusOK {
+		err = httpStatusError(response)
+	}
 	if err != nil {
+		if ownTransport != nil {
+			ownTransport.CloseIdleConnections()
+		}
 		// trySocks5 && tryH3Direct
-		if r.tryH3Direct && errors.Is(err, errFailConnectSocks5) {
+		if r.client.tryH3Direct && errors.Is(err, errFailConnectSocks5) {
 			return r.doH3Direct()
 		}
-		return nil, err
+		return nil, redactURLError(err)
 	}
 	httpResp := &httpResponse{Response: response}
-	if response.StatusCode != http.StatusOK {
-		return nil, errors.New(httpResp.errorString())
+	if ownTransport != nil {
+		// Tie the cloned transport's lifetime to the response body, the same
+		// way doH3Direct ties the winning h3 transport to it.
+		response.Body = &bodyCloseHook{ReadCloser: response.Body, after: func() error {
+			ownTransport.CloseIdleConnections()
+			return nil
+		}}
 	}
 	return httpResp, nil
-}
-
-type requestFunc func() (response *http.Response, err error)
-
-func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	successCh := make(chan *http.Response, 1)
-	var finalErr error
-	var failedCount atomic.Uint32
-	var successCount atomic.Uint32
-	var mu sync.Mutex
-
-	funcs := []requestFunc{
-		// Http(s) With Ech
-		func() (response *http.Response, err error) {
-			request := r.request.Clone(context.Background())
-			echClient := &http.Client{
-				Transport: &http.Transport{
-					DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-						var d net.Dialer
-						c, err := d.DialContext(ctx, network, addr)
-						if err != nil {
-							return c, err
-						}
-						domain := addr
-						if host, _, _ := net.SplitHostPort(addr); host != "" {
-							domain = host
-						}
-						echTls := ech.NewECHClientConfig(domain, &r.tls, gLocalDNSTransport)
-						return echTls.Client(ctx, c)
-					},
-					DisableKeepAlives: true,
-				},
-			}
-			return echClient.Do(request)
-		},
-		// H3 HTTPS
-		func() (response *http.Response, err error) {
-			request := r.request.Clone(context.Background())
-			h3Client := &http.Client{
-				Transport: &http3.Transport{
-					TLSClientConfig: r.tls.Clone(),
-					QUICConfig: &quic.Config{
-						MaxIdleTimeout: time.Second,
-					},
-				},
-			}
-			return h3Client.Do(request)
-		},
-	}
-
-	if r.request.URL.Scheme == "http" {
-		funcs = funcs[:1]
-	}
-
-	for i, f := range funcs {
-		go func(f requestFunc) {
-			defer device.DeferPanicToError("http", func(err error) { log.Println(err) })
-			defer func() {
-				if successCount.Load() == 0 {
-					if failedCount.Add(1) >= uint32(len(funcs)) {
-						// 全部失败了
-						cancel()
-					}
-				}
-			}()
-
-			var t string
-			switch i {
-			case 0:
-				t = "http(s)"
-			case 1:
-				t = "h3"
-			}
-
-			// 执行HTTP请求
-			rsp, err := f()
-			if rsp == nil || err != nil {
-				mu.Lock()
-				finalErr = errors.Join(finalErr, fmt.Errorf("%s: %w", t, err))
-				mu.Unlock()
-				if rsp != nil && rsp.Body != nil {
-					rsp.Body.Close()
-				}
-				return
-			}
-
-			// 处理 HTTP 状态码
-			if rsp.StatusCode != http.StatusOK {
-				hr := &httpResponse{Response: rsp}
-				err = fmt.Errorf("%s: %s", t, hr.errorString())
-				mu.Lock()
-				finalErr = errors.Join(finalErr, err)
-				mu.Unlock()
-				return
-			}
-
-			select {
-			case successCh <- rsp:
-				// 第一个成功的请求，不要关闭 body
-				successCount.Add(1)
-			default:
-				rsp.Body.Close()
-			}
-		}(f)
-	}
-
-	select {
-	case result := <-successCh:
-		return &httpResponse{Response: result}, nil
-	case <-ctx.Done():
-		return nil, finalErr
-	}
-}
-
-type httpResponse struct {
-	*http.Response
-
-	getContentOnce sync.Once
-	content        []byte
-	contentError   error
-}
-
-func (h *httpResponse) errorString() string {
-	content, err := h.getContentString()
-	if err != nil {
-		return fmt.Sprint("HTTP ", h.Status)
-	}
-	if len(content) > 100 {
-		content = content[:100] + " ..."
-	}
-	return fmt.Sprint("HTTP ", h.Status, ": ", content)
-}
-
-func (h *httpResponse) GetHeader(key string) *StringBox {
-	return wrapString(h.Header.Get(key))
-}
-
-func (h *httpResponse) GetContent() ([]byte, error) {
-	h.getContentOnce.Do(func() {
-		defer h.Body.Close()
-		h.content, h.contentError = io.ReadAll(h.Body)
-	})
-	return h.content, h.contentError
-}
-
-func (h *httpResponse) GetContentString() (*StringBox, error) {
-	content, err := h.getContentString()
-	if err != nil {
-		return nil, err
-	}
-	return wrapString(content), nil
-}
-
-func (h *httpResponse) getContentString() (string, error) {
-	content, err := h.GetContent()
-	if err != nil {
-		return "", err
-	}
-	return string(content), nil
-}
-
-func (h *httpResponse) WriteTo(path string) error {
-	defer h.Body.Close()
-	file, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	_, err = io.Copy(file, h.Body)
-	return err
 }

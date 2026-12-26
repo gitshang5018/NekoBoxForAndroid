@@ -7,13 +7,14 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.ktx.Logs
 import moe.matsuri.nb4a.plugin.Plugins
+import moe.matsuri.nb4a.plugin.PluginConflictReporter
+import libcore.Libcore
 import java.io.File
 import java.io.FileNotFoundException
 
 object PluginManager {
 
-    class PluginNotFoundException(val plugin: String) : FileNotFoundException(plugin),
-        BaseService.ExpectedException {
+    class PluginNotFoundException(val plugin: String) : FileNotFoundException(plugin) {
         override fun getLocalizedMessage() =
             SagerNet.application.getString(R.string.plugin_unknown, plugin)
     }
@@ -21,41 +22,46 @@ object PluginManager {
     data class InitResult(
         val path: String,
         val info: ProviderInfo,
+        // 用的是 APK 里内置的二进制（不是外部插件 app 提供的）：只有内置的 Xray 核实过启动前校验与就绪握手
+        val builtin: Boolean = false,
     )
 
-    @Throws(Throwable::class)
-    fun init(pluginId: String): InitResult? {
+    fun init(pluginId: String, onConflict: PluginConflictReporter): InitResult? {
         if (pluginId.isEmpty()) return null
-        var throwable: Throwable? = null
-
-        try {
-            val result = initNative(pluginId)
-            if (result != null) return result
+        val result = try {
+            initNative(pluginId, onConflict)
         } catch (t: Throwable) {
-            throwable = t
             Logs.w(t)
+            throw t
         }
-
-        throw throwable ?: PluginNotFoundException(pluginId)
+        return result ?: throw PluginNotFoundException(pluginId)
     }
 
-    private fun initNative(pluginId: String): InitResult? {
-        val info = Plugins.getPlugin(pluginId) ?: return null
+    private fun initNative(pluginId: String, onConflict: PluginConflictReporter): InitResult? {
+        val info = Plugins.getPlugin(pluginId, onConflict) ?: return null
 
         // internal so
         if (info.applicationInfo == null) {
             try {
-                initNativeInternal(pluginId)?.let { return InitResult(it, info) }
+                initNativeInternal(pluginId)?.let { return InitResult(it, info, builtin = true) }
             } catch (t: Throwable) {
                 Logs.w("initNativeInternal failed", t)
             }
             return null
         }
 
-        try {
-            initNativeFaster(info)?.let { return InitResult(it, info) }
+        val path = try {
+            initNativeFaster(info)
         } catch (t: Throwable) {
             Logs.w("initNativeFaster failed", t)
+            null
+        }
+        if (path != null) {
+            val pageSize = Libcore.incompatibleExecutablePageSize(path)
+            check(pageSize == 0) {
+                SagerNet.application.getString(R.string.plugin_incompatible_page_size, pluginId, pageSize / 1024)
+            }
+            return InitResult(path, info)
         }
 
         Logs.w("Init native returns empty result")
@@ -72,7 +78,7 @@ object PluginManager {
         }
         return when (pluginId) {
             "hysteria-plugin" -> soIfExist("libhysteria.so")
-            "hysteria2-plugin" -> soIfExist("libhysteria2.so")
+            "xray-plugin" -> soIfExist("libxray.so")
             else -> null
         }
     }
@@ -80,13 +86,19 @@ object PluginManager {
     private fun initNativeFaster(provider: ProviderInfo): String? {
         return provider.loadString(Plugins.METADATA_KEY_EXECUTABLE_PATH)
             ?.let { relativePath ->
-                File(provider.applicationInfo.nativeLibraryDir).resolve(relativePath).apply {
+                val baseDir = File(provider.applicationInfo.nativeLibraryDir)
+                val file = File(baseDir, relativePath)
+                // reject paths escaping the plugin's nativeLibraryDir (e.g. "../")
+                check(file.canonicalPath.startsWith(baseDir.canonicalPath + File.separator))
+                file.apply {
                     check(canExecute())
                 }.absolutePath
             }
     }
 
-    fun ComponentInfo.loadString(key: String) = when (val value = metaData.get(key)) {
+    // Bundle.get() is deprecated; the typed replacement cannot cover both String and Int values
+    @Suppress("DEPRECATION")
+    fun ComponentInfo.loadString(key: String) = when (val value = metaData?.get(key)) {
         is String -> value
         is Int -> SagerNet.application.packageManager.getResourcesForApplication(applicationInfo)
             .getString(value)

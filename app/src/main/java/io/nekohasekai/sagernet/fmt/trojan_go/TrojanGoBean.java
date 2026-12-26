@@ -1,14 +1,11 @@
 package io.nekohasekai.sagernet.fmt.trojan_go;
 
-import androidx.annotation.NonNull;
 
 import com.esotericsoftware.kryo.io.ByteBufferInput;
 import com.esotericsoftware.kryo.io.ByteBufferOutput;
 
-import org.jetbrains.annotations.NotNull;
 
 import io.nekohasekai.sagernet.fmt.AbstractBean;
-import io.nekohasekai.sagernet.fmt.KryoConverters;
 import moe.matsuri.nb4a.utils.JavaUtil;
 
 public class TrojanGoBean extends AbstractBean {
@@ -96,6 +93,9 @@ public class TrojanGoBean extends AbstractBean {
         if (password == null) password = "";
         if (sni == null) sni = "";
         if (JavaUtil.isNullOrBlank(type)) type = "original";
+        // the editor's NONE entry used to be stored as "none", which is not a
+        // trojan-go transport and leaked into share links as type=none
+        if ("none".equals(type)) type = "original";
         if (host == null) host = "";
         if (path == null) path = "";
         if (JavaUtil.isNullOrBlank(encryption)) encryption = "none";
@@ -146,22 +146,4 @@ public class TrojanGoBean extends AbstractBean {
         }
     }
 
-    @NotNull
-    @Override
-    public TrojanGoBean clone() {
-        return KryoConverters.deserialize(new TrojanGoBean(), KryoConverters.serialize(this));
-    }
-
-    public static final Creator<TrojanGoBean> CREATOR = new CREATOR<TrojanGoBean>() {
-        @NonNull
-        @Override
-        public TrojanGoBean newInstance() {
-            return new TrojanGoBean();
-        }
-
-        @Override
-        public TrojanGoBean[] newArray(int size) {
-            return new TrojanGoBean[size];
-        }
-    };
 }

@@ -1,0 +1,65 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {
+      "4": "c-4-3"
+    },
+    "trafficMap": {
+      "c-4-3": [
+        3,
+        2,
+        4
+      ],
+      "proxy": [
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-rtc-main",
+      "outbound[1]": "golden-rtc-xray",
+      "outbound[2]": "golden-rtc-ss"
+    },
+    "boxTagNames": {
+      "c-4-3": "golden-rtc-xray",
+      "g-2": "golden-rtc-ss",
+      "proxy": "golden-rtc-main"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 1,
+          "profileId": 3,
+          "port": 42325,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 35625,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "ub28578eb6f87e5f5",
+            "password": "pcb1e6bf8b96bf5451b1f8d3d5ad2bd43"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      42325,
+      35625
+    ],
+    "paths": [],
+    "secrets": [
+      "ub28578eb6f87e5f5",
+      "pcb1e6bf8b96bf5451b1f8d3d5ad2bd43"
+    ]
+  }
+}

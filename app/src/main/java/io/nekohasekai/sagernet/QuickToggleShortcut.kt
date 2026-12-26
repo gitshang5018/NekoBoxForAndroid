@@ -20,23 +20,19 @@
 
 package io.nekohasekai.sagernet
 
-import android.app.Activity
 import android.content.Intent
-import android.content.pm.ShortcutManager
-import android.os.Build
 import android.os.Bundle
-import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
-import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.bg.stateOrStopped
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.ui.ServiceShortcutActivity
 
 @Suppress("DEPRECATION")
-class QuickToggleShortcut : Activity(), SagerConnection.Callback {
-    private val connection = SagerConnection(SagerConnection.CONNECTION_ID_SHORTCUT)
+class QuickToggleShortcut : ServiceShortcutActivity() {
     private var profileId = -1L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,16 +48,26 @@ class QuickToggleShortcut : Activity(), SagerConnection.Callback {
                     .build()))
             finish()
         } else {
-            profileId = intent.getLongExtra("profile", -1L)
-            connection.connect(this, this)
-            if (Build.VERSION.SDK_INT >= 25) {
-                getSystemService<ShortcutManager>()!!.reportShortcutUsed(if (profileId >= 0) "shortcut-profile-$profileId" else "toggle")
+            // The exported creator alias only handles ACTION_CREATE_SHORTCUT.
+            // Actual toggle intents target this non-exported activity.
+            if (intent.component?.className != QuickToggleShortcut::class.java.name) {
+                finish()
+                return
             }
+            profileId = intent.getLongExtra("profile", -1L)
+            if (!connectOrFinish()) return
+            if (profileId >= 0 && profileId != DataStore.selectedProxy &&
+                ShortcutManagerCompat.getShortcuts(this, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+                    .none { it.id == "shortcut-profile-$profileId" }
+            ) {
+                profileId = -1L
+            }
+            reportShortcutUsed(if (profileId >= 0) "shortcut-profile-$profileId" else "toggle")
         }
     }
 
     override fun onServiceConnected(service: ISagerNetService) {
-        val state = BaseService.State.values()[service.state]
+        val state = service.stateOrStopped
         when {
             state.canStop -> {
                 if (profileId == DataStore.selectedProxy || profileId == -1L) {
@@ -77,12 +83,5 @@ class QuickToggleShortcut : Activity(), SagerConnection.Callback {
             }
         }
         finish()
-    }
-
-    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {}
-
-    override fun onDestroy() {
-        connection.disconnect(this)
-        super.onDestroy()
     }
 }

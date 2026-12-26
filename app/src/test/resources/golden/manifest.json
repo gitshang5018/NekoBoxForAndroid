@@ -1,0 +1,170 @@
+{
+  "formatVersion": 3,
+  "commit": "3761a4f24d13dbb398adc7000cbad64824b39474",
+  "dirty": {
+    "count": 1914,
+    "top": [
+      ".github/ISSUE_TEMPLATE/bug-report-en.md",
+      ".github/ISSUE_TEMPLATE/bug-report-zh_cn.md",
+      "README.md",
+      "app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/12.json",
+      "app/src/debug/java/io/nekohasekai/sagernet/golden/collect/GoldenCollectProvider.kt",
+      "app/src/debug/java/io/nekohasekai/sagernet/golden/collect/GoldenCollector.kt",
+      "app/src/debug/java/io/nekohasekai/sagernet/golden/collect/GoldenFixtures.kt",
+      "app/src/debug/java/io/nekohasekai/sagernet/golden/collect/GoldenModes.kt",
+      "app/src/debug/java/io/nekohasekai/sagernet/golden/collect/GoldenScenario.kt",
+      "app/src/debug/java/io/nekohasekai/sagernet/golden/collect/GoldenScenarios.kt",
+      "app/src/debug/java/io/nekohasekai/sagernet/golden/measure/GoldenMeasure.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/bg/Executable.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/bg/ExternalCoreProbes.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/bg/proto/TestInstance.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/database/BackupRestore.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ChainPlan.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreCapabilities.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreCapabilityTable.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreCapabilityValues.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreConflicts.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreKnownDifferences.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreRequirements.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreSelection.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ExternalCoreSettings.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ExternalCoreStartup.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ExternalRunPlan.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ProtocolHandlers.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/TlsFields.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/XrayConfig.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/plugin/PluginManager.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/ui/profile/CoreConflictText.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/ui/profile/MuxTypeChoices.kt",
+      "app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSFmt.kt",
+      "app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSSettingsActivity.kt",
+      "app/src/main/java/moe/matsuri/nb4a/proxy/anytls/MihomoConfig.kt",
+      "app/src/main/java/moe/matsuri/nb4a/utils/Util.kt",
+      "app/src/main/res/values-zh-rCN/strings.xml",
+      "app/src/main/res/values/arrays.xml",
+      "app/src/main/res/values/strings.xml",
+      "app/src/main/res/xml/anytls_preferences.xml",
+      "app/src/test/java/io/nekohasekai/sagernet/database/BackupRestoreLegacyTest.kt",
+      "app/src/test/java/io/nekohasekai/sagernet/database/SagerDatabaseMigrationTest.kt",
+      "app/src/test/java/io/nekohasekai/sagernet/fmt/AnyTLSCertificatePolicyTest.kt",
+      "app/src/test/java/io/nekohasekai/sagernet/fmt/AnyTLSCompatibilityTest.kt",
+      "app/src/test/java/io/nekohasekai/sagernet/fmt/ChainCommitTest.kt"
+    ],
+    "codeCount": 42,
+    "codeTop": [
+      ".github/ISSUE_TEMPLATE/bug-report-en.md",
+      ".github/ISSUE_TEMPLATE/bug-report-zh_cn.md",
+      "README.md",
+      "app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/12.json",
+      "app/src/main/java/io/nekohasekai/sagernet/bg/Executable.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/bg/ExternalCoreProbes.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/bg/proto/TestInstance.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/database/BackupRestore.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ChainPlan.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreCapabilities.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreCapabilityTable.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreCapabilityValues.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreConflicts.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreKnownDifferences.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreRequirements.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/CoreSelection.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ExternalCoreSettings.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ExternalCoreStartup.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ExternalRunPlan.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/ProtocolHandlers.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/TlsFields.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/XrayConfig.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/plugin/PluginManager.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/ui/profile/CoreConflictText.kt",
+      "app/src/main/java/io/nekohasekai/sagernet/ui/profile/MuxTypeChoices.kt",
+      "app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSFmt.kt",
+      "app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSSettingsActivity.kt",
+      "app/src/main/java/moe/matsuri/nb4a/proxy/anytls/MihomoConfig.kt",
+      "app/src/main/java/moe/matsuri/nb4a/utils/Util.kt",
+      "app/src/main/res/values-zh-rCN/strings.xml",
+      "app/src/main/res/values/arrays.xml",
+      "app/src/main/res/values/strings.xml",
+      "app/src/main/res/xml/anytls_preferences.xml",
+      "buildScript/init/action/gradle.sh",
+      "buildScript/lib/check_core_releases.sh",
+      "buildScript/lib/plugins.sh",
+      "libcore/anytlscompat/README.md"
+    ]
+  },
+  "app": {
+    "applicationId": "moe.nb4a.debug",
+    "versionName": "1.9.0-a10",
+    "versionCode": 665,
+    "flavor": "oss",
+    "buildType": "debug"
+  },
+  "cores": {
+    "sing-box": {
+      "version": "1.14.4-neko-2",
+      "versionBox": [
+        "sing-box: 1.14.4-neko-2",
+        "go1.26.10@android/arm64",
+        "with_conntrack,with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api"
+      ]
+    },
+    "xray": {
+      "version": "v26.10.21",
+      "pinnedSha256": "c50408346deb5e38dbacb31e37aa09c64b7dd6eaf3c050c8cbac47e816464143",
+      "installedSha256": "428810b453e6e634567a09a3a462b4dffdb33d7a7677953afc9cf9664aeaead0"
+    }
+  },
+  "plugins": {
+    "xray-plugin": "builtin",
+    "trojan-go-plugin": "missing",
+    "naive-plugin": "missing",
+    "mieru-plugin": "missing",
+    "hysteria-plugin": "missing"
+  },
+  "system": {
+    "sdkInt": 37,
+    "sdkIntFull": 3700002,
+    "release": "17",
+    "fingerprint": "google/sdk_gphone16k_arm64/emu64a16k:17/CP41.260831.015/16516427:userdebug/dev-keys",
+    "abi": "arm64-v8a",
+    "supportedAbis": [
+      "arm64-v8a"
+    ],
+    "nativeLibraryDir": "arm64",
+    "pageSize": 16384,
+    "locale": "en-US"
+  },
+  "scenarios": 368,
+  "counts": {
+    "runOk": 298,
+    "runError": 70,
+    "testOk": 304,
+    "testError": 64,
+    "exportOk": 249,
+    "exportError": 119
+  },
+  "externalChecks": {
+    "checked": 217,
+    "failed": 0,
+    "inconclusive": 0,
+    "byPlugin": {
+      "xray-plugin": {
+        "checked": 217,
+        "passed": 217,
+        "failed": 0,
+        "inconclusive": 0
+      }
+    },
+    "problems": []
+  },
+  "collectedAt": "2026-11-05T07:20:27Z"
+}

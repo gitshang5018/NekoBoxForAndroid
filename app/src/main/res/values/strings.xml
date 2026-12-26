@@ -5,8 +5,8 @@
     <string name="app_desc">The universal proxy toolchain for Android, written in Kotlin.</string>
     <string name="project">Project</string>
     <string name="github">Source code</string>
-    <string name="telegram">Telegram update channel</string>
-    <string name="oss_licenses">Open source licenses</string>
+    <string name="app_icon">App icon</string>
+    <string name="app_icon_credit">Black cat icons created by juicy_fish - Flaticon</string>
     <string name="app_version">Version</string>
     <string name="version_x">Version (%s)</string>
     <string name="logcat">Export debug information</string>
@@ -14,61 +14,66 @@
     <string name="menu_group">Group</string>
     <string name="menu_about">About</string>
     <string name="theme">Theme</string>
-    <string name="document">Document</string>
+    <string name="theme_pink">Pink</string>
+    <string name="theme_pink_material">Material pink</string>
+    <string name="theme_deep_purple">Deep purple</string>
+    <string name="theme_light_blue">Light blue</string>
+    <string name="theme_cyan">Cyan</string>
+    <string name="theme_light_green">Light green</string>
+    <string name="theme_lime">Lime</string>
+    <string name="theme_yellow">Yellow</string>
+    <string name="theme_deep_orange">Deep orange</string>
+    <string name="theme_grey">Grey</string>
+    <string name="theme_blue_grey">Blue grey</string>
+    <string name="theme_red">Red</string>
+    <string name="theme_orange">Orange</string>
+    <string name="theme_amber">Amber</string>
+    <string name="theme_green">Green</string>
+    <string name="theme_teal">Teal</string>
+    <string name="theme_blue">Blue</string>
+    <string name="theme_indigo">Indigo</string>
+    <string name="theme_purple">Purple</string>
+    <string name="theme_brown">Brown</string>
+    <string name="theme_black">Black</string>
     <string name="group_default">Ungrouped</string>
     <string name="quick_toggle">Toggle</string>
     <string name="quick_enable">Enable</string>
     <string name="quick_disable">Disable</string>
     <string name="tile_title">Switcher</string>
-    <string name="menu_traffic">Traffic</string>
     <string name="menu_dashboard">sing-box Dashboard</string>
     <!-- externel -->
-    <string name="action_copy">Copy</string>
-    <string name="action_open">Open</string>
     <!-- group -->
     <string name="group_name">Group name</string>
     <string name="group_update">Update</string>
     <string name="group_subscription_link">Subscription Link</string>
-    <string name="group_name_required">Group name required</string>
     <string name="group_create">Create group</string>
-    <string name="group_create_subscription">Create subscription</string>
     <string name="update_all_subscription">Update all subscriptions</string>
-    <string name="group_edit">Edit group</string>
-    <string name="group_edit_subscription">Edit subscription</string>
     <string name="group_status_empty">Empty group</string>
     <string name="group_status_empty_subscription">Not updated yet</string>
     <string name="group_status_proxies">%d Proxies</string>
     <string name="group_status_proxies_subscription">%d Proxies | Updated on %s</string>
     <string name="group_no_difference">%s: No difference</string>
+    <string name="group_update_superseded">%s: the subscription was changed during the update; this result was discarded. Update again to use the new settings.</string>
+    <string name="group_missing_subscription">This subscription group has no subscription settings. Edit the group or import the subscription again.</string>
     <string name="group_updated">%s: Updated %d proxies</string>
-    <string name="group_show_diff">Diff</string>
     <string name="group_diff">Diff (%s)</string>
-    <string name="group_delete_confirm_prompt">Are you sure you want to remove this group?</string>
     <string name="group_added">Added: \n%s</string>
     <string name="group_changed">Updated: \n%s</string>
     <string name="group_deleted">Deleted: \n%s</string>
     <string name="group_duplicate">Duplicate: \n%s</string>
+    <string name="group_diff_more">… and %d more</string>
     <!-- misc -->
     <string name="service_mode">Service Mode</string>
     <string name="service_mode_proxy">Proxy only</string>
     <string name="service_mode_vpn" translatable="false">VPN</string>
     <string name="port_proxy">Proxy Port</string>
-    <string name="port_http">HTTP Proxy Port</string>
-    <string name="port_transproxy">Transproxy Port</string>
     <string name="cag_route">Route Settings</string>
     <string name="allow_access">Allow Connections from the LAN</string>
     <string name="allow_access_sum">Bind inbound servers to 0.0.0.0</string>
-    <string name="inbound_settings">Inbound Settings</string>
-    <string name="general_settings">App Settings</string>
-    <string name="require_http">Enable HTTP inbound</string>
+    <string name="allow_access_warning">The proxy port has no password. Once enabled, any device on the same network (for example public Wi-Fi) can use this device\'s proxy. Only enable it on networks you trust.</string>
     <string name="cag_ws">WebSocket Settings</string>
     <string name="ws_max_early_data" translatable="false">Max early data</string>
-    <string name="ws_browser_forwarding">Browser Forwarding</string>
-    <string name="ws_browser_forwarding_sum">Forward corresponding WebSockets through the browser.</string>
     <string name="speed_interval">Speed Notification Update Interval</string>
-    <string name="cag_misc">Misc Settings</string>
-    <string name="show_stop">Show Stop Button</string>
-    <string name="show_stop_sum">If you don’t want to use Quick Tile as the switch</string>
     <string name="show_direct_speed">Show Direct Speed</string>
     <string name="show_direct_speed_sum">Show the traffic speed without proxy in the notification as
         well</string>
@@ -76,6 +81,9 @@
     <string name="allow_insecure">Allow Insecure</string>
     <string name="allow_insecure_sum">Disable certificate checking. When enabled, this configuration
         is as secure as plaintext</string>
+    <string name="anytls_allow_insecure_sum">Disable certificate checking. When enabled, this
+        configuration is as secure as plaintext. Ignored when a certificate fingerprint is pinned</string>
+    <string name="certificate_fingerprint">Certificate Fingerprint (SHA-256)</string>
     <string name="traffic" translatable="false">%1$s↑ %2$s↓</string>
     <string name="speed_detail">Proxy： %1$s↑ %2$s↓\nDirect： %3$s↑ %4$s↓</string>
     <string name="speed">%s/s</string>
@@ -83,9 +91,6 @@
     <string name="connection_test_available">Success: HTTPS handshake took %dms</string>
     <string name="connection_test_available_http">Success: HTTP handshake took %dms</string>
     <string name="connection_test_error">Failed: %s</string>
-    <string name="connection_test_fail">Internet Unavailable</string>
-    <string name="connection_test_error_status_code">Error code: #%d</string>
-    <string name="cag_dns">DNS Settings</string>
     <string name="remote_dns">Remote DNS</string>
     <string name="direct_dns">Direct DNS</string>
     <string name="enable_dns_routing">Enable DNS Routing</string>
@@ -94,10 +99,6 @@
     <string name="enable_fakedns">Enable FakeDNS</string>
     <string name="fakedns_message">May cause other applications need to be restarted to reconnect to
         the network after proxy stopped</string>
-    <string name="dns_hosts">Domain rewrite</string>
-    <string name="port_local_dns">Local DNS Port</string>
-    <string name="require_transproxy">Enable Transproxy Inbound</string>
-    <string name="transproxy_mode">Transproxy Mode</string>
     <string name="connection_test_url">Connection Test URL</string>
     <!-- proxy category -->
     <string name="profile_name">Profile Name</string>
@@ -106,23 +107,58 @@
     <string name="username">Username</string>
     <string name="username_opt">Username (Optional)</string>
     <string name="password_opt">Password (Optional)</string>
-    <string name="key_opt">Key (Optional)</string>
     <string name="password">Password</string>
     <string name="enc_method">Encrypt Method</string>
     <string name="protocol">Protocol</string>
-    <string name="protocol_param">Protocol Param</string>
-    <string name="obfs">Obfs</string>
-    <string name="obfs_param">Obfs Param</string>
+    <string name="proxy_core">Core</string>
+    <string name="proxy_server_nameserver">Proxy server nameserver</string>
+    <string name="proxy_server_nameserver_sum">DNS used to resolve server domains of nodes in this group, e.g. udp://223.5.5.5. One address per line; multiple addresses are tried in order.</string>
     <string name="uuid">User ID</string>
     <string name="alter_id">Alter ID</string>
     <string name="security">Transport layer encryption</string>
     <string name="network">Network</string>
-    <string name="header_type">Header Type</string>
     <string name="ws_host">WebSocket Host</string>
     <string name="ws_path">WebSocket Path</string>
     <string name="http_host">HTTP Host</string>
     <string name="http_path">HTTP Path</string>
     <string name="grpc_service_name">gRPC ServiceName</string>
+    <string name="xhttp_host">XHTTP Host</string>
+    <string name="xhttp_path">XHTTP Path</string>
+    <string name="xhttp_host_hint">Optional. Empty means the server address without TLS, and the server name (SNI) with TLS or REALITY. An IPv6 address must be wrapped in brackets, for example [2001:db8::1].</string>
+    <string name="xhttp_path_hint">Empty is saved as /.</string>
+    <string name="xhttp_mode">XHTTP Mode</string>
+    <string name="xhttp_mode_summary">%1$s\nIf the server fixes a mode, pick the same one here. Auto means packet-up without TLS or with TLS, and stream-one with REALITY.</string>
+    <string name="xhttp_extra">XHTTP Extra (JSON)</string>
+    <string name="unsupported_transport">Unsupported transport: %1$s</string>
+    <string name="unsupported_security">Unsupported security: %1$s</string>
+    <string name="xhttp_parameters_lost">XHTTP parameters were lost; re-import the node or update the subscription</string>
+    <string name="xhttp_extra_invalid">Invalid XHTTP setting: %1$s</string>
+    <string name="xhttp_reject_at">%1$s: %2$s</string>
+    <string name="xhttp_reject_unsupported_mode">unsupported mode</string>
+    <string name="xhttp_reject_extra_too_long">extra is too long</string>
+    <string name="xhttp_reject_not_json_object">not a valid JSON object</string>
+    <string name="xhttp_reject_unknown_key">unknown key</string>
+    <string name="xhttp_reject_duplicate_key">duplicate key</string>
+    <string name="xhttp_reject_download_settings">downloadSettings is not allowed</string>
+    <string name="xhttp_reject_nested_extra">nested extra is not allowed</string>
+    <string name="xhttp_reject_host_in_extra">host must not be set in extra</string>
+    <string name="xhttp_reject_path_in_extra">path must not be set in extra</string>
+    <string name="xhttp_reject_mode_in_extra">mode must not be set in extra</string>
+    <string name="xhttp_reject_value_too_long">value is too long</string>
+    <string name="xhttp_reject_value_bad_characters">value has unsupported characters</string>
+    <string name="xhttp_reject_value_unsupported">unsupported value</string>
+    <string name="xhttp_reject_not_boolean">must be a boolean</string>
+    <string name="xhttp_reject_not_integer">must be an integer</string>
+    <string name="xhttp_reject_out_of_range">value is out of range</string>
+    <string name="xhttp_reject_not_object">must be an object</string>
+    <string name="xhttp_reject_xmux_both_limits">maxConnections and maxConcurrency can not both be set</string>
+    <string name="xhttp_reject_not_string">must be a string</string>
+    <string name="xhttp_reject_not_range">must be an integer or a from-to range</string>
+    <string name="xhttp_reject_too_many_headers">too many headers</string>
+    <string name="xhttp_reject_invalid_header_name">invalid header name</string>
+    <string name="xhttp_reject_header_host">headers must not contain host</string>
+    <string name="xhttp_reject_duplicate_header">duplicate header</string>
+    <string name="xhttp_alpn_h3_hint">With XHTTP, a single h3 makes the connection run over UDP (QUIC). It fails when a previous hop in the chain does not forward UDP.</string>
     <string name="tls">Use TLS</string>
     <string name="sni">Server Name Indication</string>
     <string name="alpn">Application-Layer Protocol Negotiation</string>
@@ -130,8 +166,6 @@
     <string name="early_data_header_name">Early Data Header Name</string>
     <string name="encryption">Encryption</string>
     <string name="extra_headers">Extra Headers</string>
-    <string name="config_type">Config Type</string>
-    <string name="edit_config">Edit Config</string>
     <!-- feature category -->
     <string name="ipv6">IPv6 Route</string>
     <string name="prefer">Prefer</string>
@@ -162,7 +196,6 @@
     <string name="route_not_asset">Not an asset file: excepted .db, but %s</string>
     <string name="route_opt_bypass_lan">Bypass LAN</string>
     <string name="route_opt_block_ads">Block ADs</string>
-    <string name="route_opt_block_analysis">Block analysis</string>
     <string name="route_opt_block_quic">Block QUIC</string>
     <string name="domain_strategy">Domain Resolution Strategy</string>
     <string name="traffic_sniffing">Enable Traffic Sniffing</string>
@@ -171,22 +204,19 @@
         connection throughput. Using Mux to watch videos, download or speed test is usually counter
         productive. If the server does not support it, you will not be able to access the Internet.</string>
     <string name="mux_concurrency">Mux Concurrent Connections</string>
-    <string name="tcp_keep_alive_interval">TCP keep active packet delivery interval</string>
     <string name="proxied_apps">Apps VPN mode</string>
     <string name="proxied_apps_summary">Configure VPN mode for selected apps</string>
     <string name="on">On</string>
     <string name="off">Off</string>
+    <string name="app_list_empty">No user apps. Turn on \"Show system apps\" to see system apps.</string>
+    <string name="app_list_no_match">No matching apps</string>
     <string name="search_apps">Search…</string>
-    <string name="scanning">Scanning…</string>
     <string name="invert_selections">Invert selections</string>
     <string name="clear_selections">Clear selections</string>
     <string name="bypass_apps">Bypass</string>
     <string name="show_system_apps">Show system apps</string>
     <string name="auto_connect">Auto Connect</string>
     <string name="auto_connect_summary">Enable proxy on startup/app update if it was running before</string>
-    <string name="direct_boot_aware">Allow Toggling in Lock Screen</string>
-    <string name="direct_boot_aware_summary">Your selected profile information will be less
-        protected</string>
     <!-- notification category -->
     <string name="service_vpn">VPN Service</string>
     <string name="service_proxy">Proxy Service</string>
@@ -197,6 +227,8 @@
     <string name="stopping">Shutting down…</string>
     <string name="vpn_error">%s</string>
     <string name="vpn_permission_denied">Permission denied to create a VPN service</string>
+    <string name="vpn_permission_required">VPN permission is required, tap to grant</string>
+    <string name="vpn_revoked">VPN connection was revoked by the system</string>
     <string name="reboot_required">Failed to start VPN service. You might need to reboot your
         device.</string>
     <!-- alert category -->
@@ -205,6 +237,15 @@
     <string name="clipboard_empty">Clipboard is empty</string>
     <!-- menu category -->
     <string name="settings">Settings</string>
+    <string name="settings_service">Service</string>
+    <string name="settings_interface">Interface</string>
+    <string name="settings_notification">Notifications</string>
+    <string name="settings_route">Route</string>
+    <string name="settings_dns" translatable="false">DNS</string>
+    <string name="settings_inbound">Inbound</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_cat_security">Security</string>
+    <string name="settings_cat_debug">Testing &amp; debugging</string>
     <string name="edit">Edit</string>
     <string name="share">Share</string>
     <string name="add_profile">Add Profile</string>
@@ -212,7 +253,6 @@
     <string name="action_socks" translatable="false">SOCKS</string>
     <string name="action_http" translatable="false">HTTP</string>
     <string name="action_shadowsocks" translatable="false">Shadowsocks</string>
-    <string name="action_shadowsocksr" translatable="false">ShadowsocksR</string>
     <string name="action_vmess" translatable="false">VMess</string>
     <string name="action_trojan" translatable="false">Trojan</string>
     <string name="action_trojan_go" translatable="false">Trojan Go</string>
@@ -225,18 +265,13 @@
     <string name="action_tuic" translatable="false">TUIC</string>
     <string name="proxy_chain">Proxy Chain</string>
     <string name="custom_config">Custom Config</string>
-    <string name="balancer">Balancer</string>
-    <string name="balancer_settings">Balancer Settings</string>
-    <string name="balancer_type">Type</string>
-    <string name="balancer_strategy">Strategy</string>
     <string name="chain_settings">Chain Settings</string>
     <string name="config_settings">Config Settings</string>
     <string name="circular_reference">Circular reference</string>
     <string name="circular_reference_sum">The route cannot contain itself.</string>
+    <string name="deleted_profile">Deleted profile</string>
+    <string name="editor_session_lost">This editing session was taken over by another editor; closing without saving.</string>
     <string name="clear_profiles">Clear</string>
-    <string name="action_create_group">Empty group</string>
-    <string name="action_from_link">From subscription</string>
-    <string name="action_scan_china_apps">Scan China apps</string>
     <string name="action_export_file">Export to file</string>
     <string name="action_export_clipboard">Export to Clipboard</string>
     <string name="action_export">Export</string>
@@ -265,8 +300,6 @@
         <item quantity="other">%d proxies added</item>
     </plurals>
     <string name="undo">Undo</string>
-    <string name="insecure">Insecure</string>
-    <string name="deprecated">Deprecated</string>
     <!-- tasker -->
     <!-- status -->
     <string name="connecting">Connecting…</string>
@@ -278,21 +311,19 @@
     <string name="error_title">Error</string>
     <string name="no_proxies_found">No proxies found in the link</string>
     <string name="no_proxies_found_in_subscription">No proxies found in the subscription</string>
+    <string name="subscription_is_link">The subscription content is itself a subscription link and cannot be updated</string>
     <string name="no_proxies_found_in_file">No proxies found in the file</string>
     <string name="no_proxies_found_in_clipboard">No proxies found in the clipboard</string>
+    <string name="clash_import_none">No proxies imported from the Clash subscription (entries: %1$d, unsupported type: %2$d, failed to parse: %3$d)</string>
     <string name="deduplication">Deduplication</string>
-    <string name="donate">Donate</string>
-    <string name="donate_info">I love money</string>
     <string name="ignore_battery_optimizations">Ignore battery optimizations</string>
     <string name="ignore_battery_optimizations_sum">Remove some restrictions</string>
     <!-- plugin -->
     <string name="plugin">Plugin</string>
     <string name="plugin_configure">Configure…</string>
     <string name="plugin_disabled">Disabled</string>
+    <string name="plugin_incompatible_page_size">Installed plugin %1$s cannot run with %2$d KiB memory pages. Install a compatible plugin build.</string>
     <string name="plugin_unknown">Unknown plugin %s</string>
-    <string name="plugin_untrusted">Warning: This plugin does not seem to come from a known trusted
-        source.</string>
-    <string name="plugin_auto_connect_unlock_only">This plugin might not work with Auto Connect</string>
     <string name="proxy_cat">Server Settings</string>
     <string name="ss_cat">Shadowsocks Settings</string>
     <string name="unsaved_changes_prompt">Changes not saved. Do you want to save?</string>
@@ -301,23 +332,18 @@
     <string name="apply">Apply</string>
     <string name="need_reload">Reload proxy service to apply changes</string>
     <string name="license">License</string>
-    <string name="route_warn">Make sure you have read the documentation before adding custom rules,
-        otherwise you may not be able to connect to the Internet.</string>
     <string name="lines">%d Lines</string>
     <string name="night_mode">Night Mode</string>
+    <string name="pure_black">Pure black in night mode</string>
+    <string name="pure_black_sum">Use a pure black background in night mode; easier on OLED screens</string>
     <string name="follow_system">Follow System</string>
     <string name="enable">Enable</string>
     <string name="disable">Disable</string>
     <string name="auto">Auto</string>
-    <string name="enable_log">Enable Log</string>
-    <string name="enable_log_sum">For debugging purposes</string>
     <string name="list">List</string>
     <string name="random">Random</string>
     <string name="leastPing" translatable="false">Ping</string>
-    <string name="api_port">API Port</string>
-    <string name="probe_interval">Balancer observation interval</string>
     <string name="standard">Standard</string>
-    <string name="v2rayn" translatable="false">V2RayN</string>
     <string name="available" translatable="false">%dms</string>
     <string name="unavailable">Unavailable</string>
     <string name="always_show_address">Always Show Address</string>
@@ -327,9 +353,6 @@
     <string name="connection_test">Connection test</string>
     <string name="connection_test_clear_results">Clear test results</string>
     <string name="connection_test_tcp_ping" translatable="false">TCPing</string>
-    <string name="connection_test_tcp_ping_unavailable">TCPing unavailable</string>
-    <string name="connection_test_icmp_ping" translatable="false">ICMPing</string>
-    <string name="connection_test_icmp_ping_unavailable">ICMPing unavailable</string>
     <string name="connection_test_url_test" translatable="false">URL Test</string>
     <string name="connection_test_domain_not_found">Domain not found</string>
     <string name="connection_test_refused">Connection refused</string>
@@ -338,23 +361,20 @@
     <string name="append_http_proxy">Append HTTP Proxy to VPN</string>
     <string name="append_http_proxy_sum">HTTP proxy will be used directly from (browser/ some
         supported apps), without going through the virtual NIC device (Android 10+)</string>
-    <string name="protocol_settings">Protocol Settings</string>
-    <string name="trojan_provider">Trojan Provider</string>
     <string name="group_basic">Basic</string>
     <string name="group_settings">Group Settings</string>
     <string name="subscription">Subscription</string>
     <string name="subscription_settings">Subscription Settings</string>
     <string name="group_type">Group Type</string>
-    <string name="subscription_type">Subscription Type</string>
     <string name="delete_group_prompt">Are you sure you want to remove this group?</string>
     <string name="force_resolve">Force Resolve</string>
     <string name="force_resolve_sum">Resolve all domain names to IP addresses when updating. Host
         and SNI will be automatically appended if possible</string>
     <string name="deduplication_sum">Remove duplicate configurations when updating</string>
-    <string name="raw">Raw</string>
     <string name="update_settings">Update Settings</string>
     <string name="auto_update">Auto Update</string>
     <string name="auto_update_delay">Auto Update Delay (In minutes)</string>
+    <string name="auto_update_delay_error">Auto update delay must be a whole number of at least 15 minutes.</string>
     <string name="update_when_connected_only">Update only when connected</string>
     <string name="update_when_connected_only_sum">Prevent IP address leakage</string>
     <string name="subscription_user_agent">UserAgent</string>
@@ -362,22 +382,14 @@
     <string name="missing_plugin">Missing Plugin</string>
     <string name="profile_requiring_plugin">Profile %s requires the %s plugin to be installed, but
         it was not found.</string>
-    <string name="action_learn_more">LEARN MORE</string>
     <string name="action_download">DOWNLOAD</string>
-    <string name="install_from_play_store">Install from Play Store</string>
-    <string name="install_from_fdroid">Install from F-Droid</string>
+    <string name="plugin_download_page">Please install the %1$s plugin. Go to the download page?</string>
     <string name="download">Download</string>
-    <string name="ooc_subscription_token" translatable="false">OOCv1 API Token</string>
-    <string name="ooc_subscription_token_invalid">Invalid OOCv1 Token</string>
     <string name="update_subscription_warning">Proxy is not connected, are you sure you want to
         continue updating?</string>
-    <string name="ooc_warning">Warning</string>
-    <string name="ooc_missing_protocol">The subscription requires support for protocol %s, but it
-        cannot be found. Unsupported profiles will be ignored.</string>
     <string name="service_subscription">Subscription Update Service</string>
     <string name="subscription_update">Subscription Update</string>
     <string name="subscription_update_message">Updating %s …</string>
-    <string name="group_filter">Filter</string>
     <string name="subscription_used">%s Used</string>
     <string name="subscription_traffic">%s Used / %s Remaining</string>
     <string name="subscription_expire">Expire: %s</string>
@@ -385,9 +397,11 @@
     <string name="subscription_import_message">Confirm you want to import subscription %s? If you
         are coming from an untrusted source, doing this may result in your IP and this behavior
         being leaked.</string>
+    <string name="subscription_import_presets">This link also presets:</string>
     <string name="profile_import">Import profile</string>
     <string name="profile_import_message">Confirm you want to import profile %s?</string>
     <string name="clear_profiles_message">Are you sure you want to clear this group?</string>
+    <string name="reset_route_message">Reset routing rules to the defaults? Existing rules will be deleted. Continue?</string>
     <string name="apps">Applications</string>
     <string name="select_apps">Select Applications</string>
     <string name="apps_message">%d Applications</string>
@@ -396,7 +410,6 @@
     <string name="hysteria_auth_payload">Authentication Payload</string>
     <string name="hysteria_upload_mbps">Max Upload Speed (in Mbps)</string>
     <string name="hysteria_download_mbps">Max Download Speed (in Mbps)</string>
-    <string name="experimental_settings">Experimental</string>
     <string name="hysteria_stream_receive_window">QUIC Stream Receive Window</string>
     <string name="hysteria_connection_receive_window">QUIC Connection Receive Window</string>
     <string name="hysteria_disable_mtu_discovery">Disable Path MTU Discovery</string>
@@ -404,68 +417,40 @@
     <string name="group_order_origin">Origin</string>
     <string name="group_order_by_name">By Name</string>
     <string name="group_order_by_delay">By Delay</string>
-    <string name="plugin_exists_but_on_shit_system">Profile %s requires the %s plugin, but your
-        proprietary equipment vendor (usually surveillance capital giants and malware maker)
-        tampered with your Android, making the plugin unusable.</string>
 
-    <string name="shadowsocks_plugin_simple_obfs">Simple Obfs (Shadowsocks Android Plugin)</string>
-    <string name="shadowsocks_plugin_v2ray">V2Ray (Shadowsocks Android Plugin)</string>
 
-    <string name="traffic_uplink" translatable="false">%s | %s/s ↑</string>
-    <string name="traffic_downlink" translatable="false">%s | %s/s ↓</string>
 
-    <string name="traffic_uplink_total" translatable="false">%s ↑</string>
-    <string name="traffic_downlink_total" translatable="false">%s ↓</string>
 
-    <string name="tcp_connections">%d TCP connections</string>
-    <string name="udp_connections">%d UDP connections</string>
 
-    <string name="copy_label">Copy Name</string>
-    <string name="copy_package_name">Copy Package Name</string>
-    <string name="open_app">Open App</string>
-    <string name="open_settings">Open Settings</string>
-    <string name="open_market">Open Market</string>
-    <string name="create_rule">Create Rule</string>
 
-    <string name="copy_success">Copy success!</string>
-    <string name="copy_failed">Copy failed.</string>
-    <string name="app_no_launcher">The app has no interface.</string>
     <string name="route_for">Rule for %s</string>
 
     <string name="route_need_vpn">Routing rule %s relies on the VPN to be in effect, so it is
         ignored.</string>
+    <string name="route_need_vpn_rules">These routing rules rely on the VPN to be in effect and were ignored: %s</string>
+    <string name="hysteria_port_hopping_off">Port hopping is off for %s: a Hysteria 1 hop dialed through another hop uses only its first port</string>
 
     <string name="profile_traffic_statistics">Profile Traffic Statistics</string>
     <string name="profile_traffic_statistics_summary">When disabled, the used traffic will not be
         counted</string>
-    <string name="no_statistics">No statistics yet</string>
-    <string name="app_statistics_disabled">App Traffic statistics disabled</string>
     <string name="ssh_auth_type_none">None</string>
     <string name="ssh_public_key">Public Key</string>
     <string name="ssh_private_key">Private Key</string>
     <string name="ssh_private_key_passphrase">Private Key Passphrase</string>
-    <string name="translate_platform">Translate Platform</string>
     <string name="menu_tools">Tools</string>
     <string name="menu_log">Logs</string>
     <string name="clear_logcat">Clear Logcat</string>
+    <string name="log_empty">No logs</string>
     <string name="wireguard_local_address">Local Address</string>
     <string name="wireguard_public_key">Peer Public Key</string>
     <string name="wireguard_psk">Peer Pre-Shared Key</string>
+    <string name="wireguard_peer_keepalive">Persistent Keepalive (seconds)</string>
+    <string name="wireguard_peer_allowed_ips">Peer Allowed IPs</string>
 
-    <string name="cloudflare_wrap" translatable="false">Cloudflare Warp</string>
-    <string name="warp_license">CloudFlare Warp is a free WireGuard VPN provider. By using it, you
-        agree to the TOS.</string>
-    <string name="warp_generate">Generate Configuration</string>
-    <string name="generating">Generating…</string>
     <string name="tun_implementation">TUN Implementation</string>
-    <string name="destination_override">Override Destination</string>
-    <string name="destination_override_summary">Use the sniffed domain to overwrite the destination
-        address, not just for routing</string>
     <string name="resolve_destination">Resolve Destination</string>
     <string name="resolve_destination_summary">If the destination address is a domain, it is then
         passed out based on the IPv6 strategy (conflicts with FakeDNS)</string>
-    <string name="pcap" translatable="false">Pcap</string>
-    <string name="pcap_notice">Pcap files will be saved to %s</string>
     <string name="naive_insecure_concurrency">Insecure Concurrency</string>
     <string name="naive_insecure_concurrency_summary">Use N concurrent tunnel connections to be more
         robust under bad network conditions. More connections make the tunneling easier to detect
@@ -479,6 +464,7 @@
     <string name="start">Start</string>
     <string name="stun_attest_loading">This may take a few minutes…</string>
     <string name="nat_stun_server_hint">Stun server</string>
+    <string name="nat_stun_server_empty">Enter a STUN server (host:port)</string>
     <string name="nat_result_hint">NAT check result</string>
     <string name="tools_network">Network</string>
     <string name="mtu" translatable="false">MTU</string>
@@ -490,14 +476,28 @@
     <string name="backup_summary">If the routing settings are not backed up with configurations,
         then custom outbounds will be lost.</string>
     <string name="backup_not_file">Not an backup file: excepted .json, but %s</string>
+    <string name="backup_too_large">The selected data exceeds the backup limit of %d MiB.</string>
     <string name="invalid_backup_file">Invalid backup file</string>
+    <string name="share_invalid_endpoint">Cannot share \"%s\": invalid server address or port</string>
+    <string name="share_links_skipped">Skipped nodes that cannot be shared: %d</string>
+    <string name="invalid_subscription_url">Invalid subscription URL: only http(s) links can be imported</string>
+    <string name="invalid_subscription_link_input">Invalid subscription link: enter an http(s) link, or pick a local file</string>
     <string name="backup_import">Import</string>
+    <string name="backup_partial_selections">Without imported settings, the current node and group are matched by numeric ID. Another backup may use those IDs for a different node or group.</string>
+    <string name="backup_partial_routing">The selected data will be replaced. Routing rules match nodes by numeric ID. Restoring nodes or rules separately can leave a rule without a target or point it to a different node with the same ID.</string>
     <string name="backup_import_summary">Importing will overwrite the existing data.</string>
     <string name="backup_importing">Importing…</string>
+    <string name="backup_import_skipped">Invalid records skipped: %d</string>
+    <string name="backup_import_service_timeout">The proxy service did not stop in time. Nothing was imported and your current data is unchanged. Stop the service and try again.</string>
+    <string name="backup_broken_title">The backup file is damaged. Nothing was imported and your current data is unchanged.</string>
+    <string name="backup_broken_profile_group">Nodes whose group is missing: %d</string>
+    <string name="backup_broken_group_front">Groups whose front proxy is missing: %d</string>
+    <string name="backup_broken_group_landing">Groups whose landing proxy is missing: %d</string>
+    <string name="backup_broken_chain_member">Missing chain members: %d</string>
+    <string name="backup_broken_rule_outbound">Rules whose outbound node is missing: %d</string>
 
     <string name="packet_encoding">Packet Encoding</string>
     <string name="acquire_wake_lock">Acquire WakeLock</string>
-    <string name="release_wake_lock">Release WakeLock</string>
     <string name="acquire_wake_lock_summary">Keep the CPU on</string>
     <string name="action_switch">Switch</string>
 
@@ -506,31 +506,23 @@
     <string name="tuic_disable_sni">Disable SNI</string>
     <string name="tuic_reduce_rtt">Enable 0-RTT QUIC handshake</string>
 
-    <string name="please_update">Your APP is too old (%s). And will stop working at %s. Please
-        update!</string>
-    <string name="please_update_force">Your APP is too old (%s). And has been stopped working at %s.
-        Please update!</string>
     <string name="connection_test_delete_unavailable">Clear unavailable</string>
     <string name="move">Move</string>
-    <string name="exe_prefer_provider">Plugin Preferred Provider</string>
     <string name="create_shortcut">Create Shortcut</string>
     <string name="app_tls_version">Subscription Min TLS Version</string>
     <string name="hop_interval">Port Hopping Interval(second)</string>
     <string name="domain_strategy_for_remote">Domain strategy for Remote</string>
     <string name="domain_strategy_for_direct">Domain strategy for Direct</string>
     <string name="domain_strategy_for_server">Domain strategy for Server address</string>
-    <string name="show_bottom_bar">Show bottom bar like SagerNet</string>
     <string name="utls_fingerprint">uTLS fingerprint</string>
     <string name="custom_outbound_json">Custom outbound JSON</string>
     <string name="custom_config_json">Custom config JSON</string>
     <string name="is_outbound_only">The JSON set is outbound</string>
-    <string name="save">Save</string>
     <string name="set_panel_url">Set panel URL</string>
     <string name="enable_clash_api">Enable Clash API</string>
     <string name="log_level">Log Level</string>
     <string name="enable_clash_api_summary">Provide clash api and yacd dashboard at 127.0.0.1:9090</string>
     <string name="xtls_flow">Flow (VLESS Sub-protocol)</string>
-    <string name="ads">Ads</string>
     <string name="bypass_lan_in_core">Bypass LAN in Core</string>
     <string name="need_restart">Restart APP to apply changes</string>
     <string name="use_selector">Use selector</string>
@@ -540,21 +532,20 @@
     <string name="protocol_version">Protocol Version</string>
     <string name="share_subscription">Share Subscription</string>
     <string name="show_group_in_notification">Show group name in notification</string>
+    <string name="hide_from_recents">Hide from recent tasks</string>
     <string name="reset_connections">Reset Connections</string>
     <string name="remove_duplicate">Remove duplicate servers</string>
     <string name="mtu_help">Long press the preference to set custom MTU.</string>
     <string name="log_level_help">Long press the preference to set the buffer size.</string>
+    <string name="log_buffer_size">Log buffer size (kb)</string>
     <string name="tls_camouflage_settings">TLS Camouflage Settings</string>
     <string name="test_concurrency">Test concurrency</string>
     <string name="mux_type">Mux protocol</string>
     <string name="sniff_routing">Sniff result for routing</string>
-    <string name="sniff_override">Sniff result for destination</string>
-    <string name="resolve_server">Resolve the server address according to the IPv6 policy</string>
     <string name="auto_select_proxy_apps">Auto select proxy apps</string>
     <string name="auto_select_proxy_apps_message">Auto select proxy apps, this will clear your
         current selection.</string>
-    <string name="enable_ech">Enable ECH</string>
-    <string name="enable_ech_sum">Enable Encrypted Client Hello</string>
+    <string name="auto_select_proxy_apps_failed">Could not read the built-in app list. Auto select was cancelled and your current selection is unchanged.</string>
     <string name="ech_settings">ECH Settings</string>
     <string name="ech_config">ECH Config</string>
     <string name="http_upgrade_host">HTTPUpgrade Host</string>
@@ -564,19 +555,105 @@
     <string name="allow_insecure_on_request_sum">Disable certificate checking when updating
         subscriptions</string>
     <string name="global_allow_insecure">Always allow insecure</string>
-    <string name="mux_preference">Mulitplex</string>
+    <string name="mux_preference">Multiplex</string>
     <string name="padding">Padding</string>
     <string name="network_change_reset_connections">Reset outbound connections when network changes</string>
     <string name="wake_reset_connections">Reset outbound connections when device wake from sleep</string>
-    <string name="preview_version_hint">This application is a preview version and may contain many problems. If you do not want to test it, please go to GitHub to download the Release version!</string>
-    <string name="check_update_preview">Check for preview version updates</string>
-    <string name="check_update_release">Check for release version updates</string>
-    <string name="update_dialog_title">New version available</string>
-    <string name="update_dialog_message">Current version: %1$s\nAvailable version: %2$s\nDo you want to download it?</string>
-    <string name="check_update_no">Check successful, but no updates.</string>
     <string name="reset_settings">Restore default settings</string>
     <string name="reset_settings_message">Restore default settings, but data such as nodes and groups will be retained. To completely clear data, clear application data directly in the system settings.</string>
     <string name="minimize">Minimize</string>
+    <string name="profile_list_empty">No profiles yet</string>
+    <string name="profile_list_empty_hint">Tap + to add or import</string>
+    <string name="profile_list_no_match">No matching profiles</string>
+    <string name="route_list_empty">No routing rules</string>
+    <string name="route_list_empty_hint">Tap + to create one, or restore the defaults from the menu</string>
     <string name="app_list_permission_denied">Unable to read installed apps.\nThis is usually because the system has restricted app read permissions.\nPlease grant permissions in the system settings.</string>
     <string name="open_app_settings">Open System Settings</string>
+    <string name="invalid_route_ports">Enter ports from 0 to 65535 or ascending ranges such as 80:443. Separate entries with commas or new lines.</string>
+    <string name="integer_range_error">Enter an integer between %1$d and %2$d.</string>
+    <string name="hysteria_ports_error">Use ports from 1 to 65535, separated by commas. Ranges such as 1000:2000 must be in ascending order.</string>
+    <string name="wireguard_reserved_error">Reserved must be empty or contain exactly three integers from 0 to 255.</string>
+    <string name="core_rejected_manual">The selected core cannot run this profile:</string>
+    <string name="core_rejected_auto">No core can fully run this profile:</string>
+    <string name="core_rejected_fixed">This profile cannot run as configured:</string>
+    <string name="core_conflict_line">%1$s: %2$s</string>
+    <string name="core_conflict_field_value">%1$s (%2$s)</string>
+    <string name="core_conflict_value_not_shown">value not shown</string>
+    <string name="core_conflict_field_global_allow_insecure">Always allow insecure (global setting)</string>
+    <string name="enable_ech">Enable ECH</string>
+    <string name="reality_public_key" translatable="false">Reality Public Key</string>
+    <string name="reality_mldsa65_verify" translatable="false">Reality mldsa65Verify</string>
+    <string name="core_conflict_xray_anytls">Xray has no AnyTLS outbound</string>
+    <string name="core_conflict_xray_transport_h2">Xray removed the HTTP/2 (h2) transport</string>
+    <string name="core_conflict_xray_transport_quic">Xray removed the QUIC transport</string>
+    <string name="core_conflict_xray_reality_transport">Xray only runs REALITY over raw (TCP), gRPC or XHTTP</string>
+    <string name="core_conflict_sing_box_transport_xhttp">sing-box has no XHTTP transport</string>
+    <string name="core_conflict_xray_xhttp_vision">Xray cannot run the Vision flow over XHTTP</string>
+    <string name="core_conflict_xray_xhttp_mux_cool">Xray cannot combine Mux.Cool with XHTTP; turn mux off (the XUDP packet encoding is fine)</string>
+    <string name="core_conflict_xray_vision_transport">Xray runs the Vision flow only over raw (TCP) with TLS or REALITY</string>
+    <string name="core_conflict_sing_box_vision_transport">sing-box runs the Vision flow only over raw (TCP) or HTTPUpgrade with TLS or REALITY</string>
+    <string name="core_conflict_sing_box_quic_without_tls">sing-box requires TLS for the QUIC transport</string>
+    <string name="core_conflict_sing_box_quic_utls">sing-box cannot use a uTLS fingerprint over QUIC: every connection fails</string>
+    <string name="core_conflict_sing_box_quic_reality">sing-box cannot run REALITY over QUIC: every connection fails</string>
+    <string name="core_conflict_sing_box_mldsa65_verify">sing-box cannot verify REALITY mldsa65Verify</string>
+    <string name="core_conflict_sing_box_certificate_pin">sing-box cannot pin a whole-certificate SHA-256 (it only pins public keys)</string>
+    <string name="core_conflict_sing_box_reality_ech">sing-box cannot combine REALITY with ECH</string>
+    <string name="core_conflict_xray_allow_insecure">Xray removed allowInsecure; pin the certificate fingerprint instead</string>
+    <string name="core_conflict_xray_ech_auto_query">This app cannot make Xray look up the ECH config; fill in the ECH config</string>
+    <string name="core_conflict_sing_box_utls_fingerprint">sing-box does not know this uTLS fingerprint</string>
+    <string name="core_conflict_xray_utls_fingerprint">Xray does not know this uTLS fingerprint</string>
+    <string name="core_conflict_xray_reality_utls_fingerprint">Xray REALITY needs a uTLS fingerprint (not unsafe or hellogolang)</string>
+    <string name="core_conflict_xray_reality_psk_fingerprint">This PSK fingerprint crashes Xray with REALITY; choose another fingerprint</string>
+    <string name="core_conflict_sing_box_mux_cool">sing-box has no Mux.Cool (Xray\'s multiplexing)</string>
+    <string name="core_conflict_xray_sing_mux">Xray only has Mux.Cool, not sing-mux (h2mux / smux / yamux)</string>
+    <string name="core_conflict_xray_packetaddr">Xray has no packetaddr packet encoding</string>
+    <string name="core_conflict_sing_box_vless_flow">sing-box only supports the xtls-rprx-vision flow</string>
+    <string name="core_conflict_xray_vless_flow">Xray does not support this VLESS flow</string>
+    <string name="core_conflict_xray_ws_early_data_path">Without a header name, early data goes in the WebSocket path on sing-box but in the Sec-WebSocket-Protocol header on Xray; set the header name to Sec-WebSocket-Protocol</string>
+    <string name="core_conflict_xray_ws_early_data_header">Xray only sends early data in the Sec-WebSocket-Protocol header</string>
+    <string name="core_conflict_transport_unknown">This app does not support the transport</string>
+    <string name="core_conflict_xhttp_parameters_lost">XHTTP parameters were lost; re-import the node or update the subscription</string>
+    <string name="core_conflict_mux_type_unknown">Unknown mux protocol</string>
+    <string name="core_conflict_packet_encoding_unknown">Unknown packet encoding</string>
+    <string name="core_conflict_core_value_unknown">Unknown core</string>
+    <string name="core_conflict_core_not_selectable">The core cannot be chosen for this protocol</string>
+    <string name="core_conflict_protocol_certificate_pin">The core for this protocol cannot pin certificates</string>
+    <string name="core_conflict_protocol_mldsa65_verify">Only Xray supports REALITY mldsa65Verify, and this protocol cannot use Xray</string>
+    <string name="clash_api_disabled">Clash API is disabled</string>
+    <string name="wireguard_key_error">Enter a standard Base64 key that decodes to 32 bytes. The pre-shared key may be empty.</string>
+    <string name="wireguard_address_error">Use IPv4/prefix (0–32) or IPv6/prefix (0–128), separated by commas or new lines.</string>
+    <string name="reality_public_key_error">Enter a REALITY public key: 43 URL-safe Base64 characters (32 bytes).</string>
+    <string name="reality_short_id_error">The REALITY short ID must be empty or up to 16 hexadecimal characters of even length.</string>
+    <string name="reality_mldsa65_error">Enter a REALITY mldsa65Verify key: 2603 URL-safe Base64 characters (1952 bytes), or leave it empty.</string>
+    <string name="certificate_fingerprint_error">Enter a SHA-256 certificate fingerprint: 64 hexadecimal characters, colons allowed.</string>
+    <string name="hysteria_receive_window_error">With faketcp or wechat-video, receive windows must be empty or at least 65536.</string>
+    <string name="hysteria_hop_interval_error">With faketcp or wechat-video, the hop interval must be 0 or at least 8 seconds.</string>
+    <string name="server_address_error">Enter a server host name or IP address without spaces or slashes.</string>
+    <string name="reality_ech_conflict_error">REALITY cannot be combined with ECH: sing-box rejects the profile and Xray ignores ECH.</string>
+    <string name="restore_pending">A backup restore has not finished yet. Start the service again after it completes.</string>
+    <string name="scanner_flashlight">Flashlight</string>
+    <string name="restore_missing_sections">Select all sections from the interrupted restore, or retry it on the Backup page. If its selection cannot be read, select all three sections from a complete backup.</string>
+    <string name="retry_restore">Retry interrupted restore</string>
+    <string name="restore_journal_discarded">The interrupted restore could not be read and was discarded. Import a complete backup to restore your data.</string>
+    <string name="restore_replay_failed">Restore incomplete. In Tools → Backup, retry the restore or import the original backup again.</string>
+    <string name="more_options">More options</string>
+    <string name="redo">Redo</string>
+    <string name="insert_tab">Insert tab</string>
+    <string name="format">Format</string>
+
+    <string name="anytls_certificate_description">AnyTLS runs on sing-box. PEM certificates use the selected policy; an explicit certificate fingerprint takes priority.</string>
+    <string name="core_conflict_sing_box_anytls_utls">Unsupported client fingerprint for the sing-box AnyTLS.</string>
+    <string name="core_conflict_sing_box_anytls_local_socks_override">This outbound override targets the local SOCKS hop of the removed mihomo core. Remove it, or rewrite it for AnyTLS and select “Confirm rewritten override” in the profile editor.</string>
+    <string name="anytls_override_rewritten">Confirm rewritten override</string>
+    <string name="anytls_override_rewritten_summary">After rewriting the old SOCKS override, confirm that it now applies to the AnyTLS outbound.</string>
+    <string name="anytls_override_rewritten_confirm">Confirm only after rewriting the JSON for an AnyTLS outbound. This changes which outbound the override applies to; it does not convert the old content. Save the profile to apply the change.</string>
+    <string name="core_conflict_sing_box_anytls_ech">sing-box AnyTLS ECH require standard TLS, chrome, firefox, chrome120 or firefox120.</string>
+    <string name="anytls_certificate_policy">Certificate policy</string>
+    <string name="anytls_certificate_policy_pin">Pin the first PEM certificate</string>
+    <string name="anytls_certificate_policy_trust">Trust PEM certificates (verify name and validity)</string>
+    <string name="core_conflict_anytls_certificate_policy_invalid">The AnyTLS certificate policy is unresolved or invalid. Restore the profile or select its certificate policy explicitly.</string>
+    <string name="core_conflict_v2ray_id_choose_core">This ID maps to different identities. Select the intended core explicitly.</string>
+    <string name="core_conflict_xray_id_format">Xray cannot parse this ID format.</string>
+    <string name="core_conflict_xray_legacy_vmess_auth">Xray cannot use legacy VMess authentication with a positive alterId.</string>
+    <string name="backup_missing_rule_targets">Rules with a missing target in this selection: %1$d</string>
 </resources>

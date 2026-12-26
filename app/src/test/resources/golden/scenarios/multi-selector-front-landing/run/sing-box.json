@@ -1,0 +1,277 @@
+{
+  "dns": {
+    "final": "dns-remote",
+    "rules": [
+      {
+        "domain": [
+          "xray-1.example.com",
+          "mihomo-2.example.com",
+          "xray-3.example.com",
+          "dns.example.net"
+        ],
+        "server": "dns-direct",
+        "strategy": "ipv4_only"
+      },
+      {
+        "disable_cache": true,
+        "inbound": [
+          "tun-in"
+        ],
+        "server": "dns-fake",
+        "strategy": "ipv4_only"
+      }
+    ],
+    "servers": [
+      {
+        "detour": "direct",
+        "tag": "dns-local",
+        "type": "local"
+      },
+      {
+        "domain_resolver": "dns-local",
+        "path": "/dns-query",
+        "server": "192.0.2.53",
+        "tag": "dns-direct",
+        "type": "https"
+      },
+      {
+        "detour": "proxy",
+        "domain_resolver": "dns-direct",
+        "path": "/dns-query",
+        "server": "dns.example.net",
+        "tag": "dns-remote",
+        "type": "https"
+      },
+      {
+        "inet4_range": "198.18.0.0/15",
+        "inet6_range": "fc00::/18",
+        "tag": "dns-fake",
+        "type": "fakeip"
+      }
+    ],
+    "strategy": "ipv4_only"
+  },
+  "endpoints": [],
+  "inbounds": [
+    {
+      "address": [
+        "172.19.0.1/28"
+      ],
+      "endpoint_independent_nat": true,
+      "mtu": 9000,
+      "stack": "gvisor",
+      "tag": "tun-in",
+      "type": "tun"
+    },
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 2080,
+      "tag": "mixed-in",
+      "type": "mixed"
+    },
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 36791,
+      "override_address": "xray-1.example.com",
+      "override_port": 443,
+      "tag": "c-1-mapping-1",
+      "type": "direct"
+    },
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 45339,
+      "override_address": "xray-3.example.com",
+      "override_port": 443,
+      "tag": "c-1-mapping-10",
+      "type": "direct"
+    },
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 34781,
+      "override_address": "xray-2.example.com",
+      "override_port": 443,
+      "tag": "c-2-mapping-2",
+      "type": "direct"
+    }
+  ],
+  "log": {
+    "level": "panic"
+  },
+  "outbounds": [
+    {
+      "default": "golden-multi-fl-xray-1",
+      "outbounds": [
+        "golden-multi-fl-xray-1",
+        "golden-multi-fl-xray-2",
+        "golden-multi-fl-mihomo-1",
+        "golden-multi-fl-ss"
+      ],
+      "tag": "proxy",
+      "type": "selector"
+    },
+    {
+      "detour": "c-1-1",
+      "password": "golden-pass-anytls",
+      "server": "mihomo-2.example.com",
+      "server_port": 8445,
+      "tls": {
+        "enabled": true,
+        "insecure": false,
+        "server_name": "mihomo-2.example.org"
+      },
+      "tag": "golden-multi-fl-xray-1",
+      "type": "neko-anytls"
+    },
+    {
+      "password": "p127d513d6d9b6bf336c8afdda1f1ba51",
+      "server": "127.0.0.1",
+      "server_port": 45181,
+      "username": "ud1208eba83b9f314",
+      "tag": "c-1-1",
+      "type": "socks"
+    },
+    {
+      "password": "p127d513d6d9b6bf336c8afdda1f1ba51",
+      "server": "127.0.0.1",
+      "server_port": 37433,
+      "username": "ud1208eba83b9f314",
+      "tag": "g-10",
+      "type": "socks"
+    },
+    {
+      "detour": "c-2-2",
+      "password": "golden-pass-anytls",
+      "server": "mihomo-2.example.com",
+      "server_port": 8445,
+      "tls": {
+        "enabled": true,
+        "insecure": false,
+        "server_name": "mihomo-2.example.org"
+      },
+      "tag": "golden-multi-fl-xray-2",
+      "type": "neko-anytls"
+    },
+    {
+      "password": "p127d513d6d9b6bf336c8afdda1f1ba51",
+      "server": "127.0.0.1",
+      "server_port": 34113,
+      "username": "ud1208eba83b9f314",
+      "tag": "c-2-2",
+      "type": "socks"
+    },
+    {
+      "detour": "c-3-3",
+      "password": "golden-pass-anytls",
+      "server": "mihomo-2.example.com",
+      "server_port": 8445,
+      "tls": {
+        "enabled": true,
+        "insecure": false,
+        "server_name": "mihomo-2.example.org"
+      },
+      "tag": "golden-multi-fl-mihomo-1",
+      "type": "neko-anytls"
+    },
+    {
+      "detour": "g-10",
+      "password": "golden-pass-anytls",
+      "server": "mihomo-1.example.com",
+      "server_port": 8444,
+      "tls": {
+        "enabled": true,
+        "insecure": false,
+        "server_name": "mihomo-1.example.org"
+      },
+      "tag": "c-3-3",
+      "type": "neko-anytls"
+    },
+    {
+      "detour": "c-4-4",
+      "password": "golden-pass-anytls",
+      "server": "mihomo-2.example.com",
+      "server_port": 8445,
+      "tls": {
+        "enabled": true,
+        "insecure": false,
+        "server_name": "mihomo-2.example.org"
+      },
+      "tag": "golden-multi-fl-ss",
+      "type": "neko-anytls"
+    },
+    {
+      "detour": "g-10",
+      "method": "aes-256-gcm",
+      "password": "golden-pass-ss",
+      "server": "ss-1.example.com",
+      "server_port": 8389,
+      "tag": "c-4-4",
+      "type": "shadowsocks"
+    },
+    {
+      "tag": "direct",
+      "type": "direct"
+    },
+    {
+      "tag": "bypass",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "dns-direct",
+      "strategy": "prefer_ipv4"
+    },
+    "final": "proxy",
+    "rule_set": [],
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "inbound": [
+          "c-1-mapping-1"
+        ],
+        "outbound": "g-10"
+      },
+      {
+        "inbound": [
+          "c-1-mapping-10"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "inbound": [
+          "c-2-mapping-2"
+        ],
+        "outbound": "g-10"
+      },
+      {
+        "action": "hijack-dns",
+        "port": [
+          53
+        ]
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": [
+          "dns"
+        ]
+      },
+      {
+        "action": "reject",
+        "ip_cidr": [
+          "224.0.0.0/3",
+          "ff00::/8"
+        ]
+      },
+      {
+        "action": "reject",
+        "source_ip_cidr": [
+          "224.0.0.0/3",
+          "ff00::/8"
+        ]
+      }
+    ]
+  }
+}

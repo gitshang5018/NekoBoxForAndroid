@@ -1,14 +1,11 @@
 package io.nekohasekai.sagernet.fmt.hysteria;
 
-import androidx.annotation.NonNull;
 
 import com.esotericsoftware.kryo.io.ByteBufferInput;
 import com.esotericsoftware.kryo.io.ByteBufferOutput;
 
-import org.jetbrains.annotations.NotNull;
 
 import io.nekohasekai.sagernet.fmt.AbstractBean;
-import io.nekohasekai.sagernet.fmt.KryoConverters;
 import io.nekohasekai.sagernet.ktx.NetsKt;
 import kotlin.text.StringsKt;
 
@@ -46,6 +43,14 @@ public class HysteriaBean extends AbstractBean {
     public static final int PROTOCOL_WECHAT_VIDEO = 2;
     public Integer protocol;
 
+    // hysteria 1 的带宽缺省值（Mbps）：新节点缺省与编辑页切到版本 1 时补填共用
+    public static final int HY1_DEFAULT_UPLOAD_MBPS = 10;
+    public static final int HY1_DEFAULT_DOWNLOAD_MBPS = 50;
+
+    // 服务端证书的 SHA-256（mihomo 的 fingerprint）。sing-box 与 hysteria 1 插件都没有可用的选项，
+    // 所以选核按 PROTOCOL_CERTIFICATE_PIN 冲突拒绝，不会静默当成不校验
+    public String certificateFingerprint;
+
     @Override
     public boolean canMapping() {
         return protocol != PROTOCOL_FAKETCP;
@@ -63,11 +68,13 @@ public class HysteriaBean extends AbstractBean {
         if (sni == null) sni = "";
         if (alpn == null) alpn = "";
         if (caText == null) caText = "";
-        if (allowInsecure == null) allowInsecure = false;
+        // 默认开：机场 HY2 节点多为自签证书，不跳过验证连不上；
+        // pinSHA256/certificateFingerprint 仍全程保留，选核冲突时明确报错不静默降级。
+        if (allowInsecure == null) allowInsecure = true;
 
         if (protocolVersion == 1) {
-            if (uploadMbps == null) uploadMbps = 10;
-            if (downloadMbps == null) downloadMbps = 50;
+            if (uploadMbps == null) uploadMbps = HY1_DEFAULT_UPLOAD_MBPS;
+            if (downloadMbps == null) downloadMbps = HY1_DEFAULT_DOWNLOAD_MBPS;
         } else {
             if (uploadMbps == null) uploadMbps = 0;
             if (downloadMbps == null) downloadMbps = 0;
@@ -78,11 +85,12 @@ public class HysteriaBean extends AbstractBean {
         if (disableMtuDiscovery == null) disableMtuDiscovery = false;
         if (hopInterval == null) hopInterval = 10;
         if (serverPorts == null) serverPorts = "443";
+        if (certificateFingerprint == null) certificateFingerprint = "";
     }
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(7);
+        output.writeInt(8);
         super.serialize(output);
 
         output.writeInt(protocolVersion);
@@ -104,6 +112,7 @@ public class HysteriaBean extends AbstractBean {
         output.writeBoolean(disableMtuDiscovery);
         output.writeInt(hopInterval);
         output.writeString(serverPorts);
+        output.writeString(certificateFingerprint);
     }
 
     @Override
@@ -148,6 +157,9 @@ public class HysteriaBean extends AbstractBean {
                 serverPorts = serverPort.toString();
             }
         }
+        if (version >= 8) {
+            certificateFingerprint = input.readString();
+        }
     }
 
     @Override
@@ -160,22 +172,4 @@ public class HysteriaBean extends AbstractBean {
         return false;
     }
 
-    @NotNull
-    @Override
-    public HysteriaBean clone() {
-        return KryoConverters.deserialize(new HysteriaBean(), KryoConverters.serialize(this));
-    }
-
-    public static final Creator<HysteriaBean> CREATOR = new CREATOR<HysteriaBean>() {
-        @NonNull
-        @Override
-        public HysteriaBean newInstance() {
-            return new HysteriaBean();
-        }
-
-        @Override
-        public HysteriaBean[] newArray(int size) {
-            return new HysteriaBean[size];
-        }
-    };
 }

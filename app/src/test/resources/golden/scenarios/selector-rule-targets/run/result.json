@@ -1,0 +1,74 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": 1,
+    "profileTagMap": {
+      "1": "golden-selr-vmess",
+      "2": "golden-selr-xray",
+      "10": "golden-selr-outside",
+      "11": "golden-selr-outside-mihomo"
+    },
+    "trafficMap": {
+      "golden-selr-outside": [
+        10
+      ],
+      "golden-selr-outside-mihomo": [
+        11
+      ],
+      "golden-selr-vmess": [
+        1
+      ],
+      "golden-selr-xray": [
+        2
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[1]": "golden-selr-vmess",
+      "outbound[2]": "golden-selr-xray",
+      "outbound[3]": "golden-selr-outside",
+      "outbound[4]": "golden-selr-outside-mihomo"
+    },
+    "boxTagNames": {
+      "golden-selr-outside": "golden-selr-outside",
+      "golden-selr-outside-mihomo": "golden-selr-outside-mihomo",
+      "golden-selr-vmess": "golden-selr-vmess",
+      "golden-selr-xray": "golden-selr-xray"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.xray-plugin.json",
+      "pluginId": "xray-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 1,
+          "profileId": 2,
+          "port": 37903,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 44541,
+          "inboundTag": "in-0",
+          "outboundTag": "out-0",
+          "localAuth": {
+            "username": "ucdffe901fee2f3ab",
+            "password": "pc3e357dc6340ac0b2cec807a6372ea03"
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      37903,
+      44541
+    ],
+    "paths": [],
+    "secrets": [
+      "ucdffe901fee2f3ab",
+      "pc3e357dc6340ac0b2cec807a6372ea03"
+    ]
+  }
+}

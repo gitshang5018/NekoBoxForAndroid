@@ -1,0 +1,101 @@
+package libcore
+
+import (
+	"fmt"
+	"io"
+	"libcore/device"
+	"net/http"
+	"os"
+	"sync"
+)
+
+// maxContentSize caps response bodies read by getContent (32 MB).
+const maxContentSize = 32 * 1024 * 1024
+
+// readAllLimited 读完 r，超过 maxContentSize 时丢弃内容并报错；多读 1 字节
+// 用来区分“恰好等于上限”与“超出上限”
+func readAllLimited(r io.Reader) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, maxContentSize+1))
+	if err == nil && len(b) > maxContentSize {
+		return nil, fmt.Errorf("content too large, limit is %d bytes", maxContentSize)
+	}
+	return b, err
+}
+
+type httpResponse struct {
+	*http.Response
+
+	getContentOnce sync.Once
+	closeOnce      sync.Once
+	content        []byte
+	contentError   error
+}
+
+// bodyCloseHook runs after once the wrapped body is closed. Close reports the
+// wrapped body's own error first and otherwise the hook's error, so a failing
+// teardown (e.g. an h3 transport's Close) stays visible instead of being
+// swallowed.
+type bodyCloseHook struct {
+	io.ReadCloser
+	after func() error
+	once  sync.Once
+}
+
+func (b *bodyCloseHook) Close() error {
+	err := b.ReadCloser.Close()
+	var afterErr error
+	b.once.Do(func() {
+		afterErr = b.after()
+	})
+	if err != nil {
+		return err
+	}
+	return afterErr
+}
+
+func (h *httpResponse) GetHeader(key string) *StringBox {
+	defer device.DeferPanicToError("http GetHeader", nil)
+
+	return wrapString(h.Header.Get(key))
+}
+
+func (h *httpResponse) getContent() (content []byte, err error) {
+	defer device.DeferPanicToError("http GetContent", func(err_ error) { err = err_ })
+
+	h.getContentOnce.Do(func() {
+		defer h.Close()
+		h.content, h.contentError = readAllLimited(h.Body)
+	})
+	return h.content, h.contentError
+}
+
+func (h *httpResponse) GetContentString() (ret *StringBox, err error) {
+	defer device.DeferPanicToError("http GetContentString", func(err_ error) { err = err_ })
+
+	content, err := h.getContent()
+	if err != nil {
+		return nil, err
+	}
+	return wrapString(string(content)), nil
+}
+
+func (h *httpResponse) WriteTo(path string) (err error) {
+	defer device.DeferPanicToError("http WriteTo", func(err_ error) { err = err_ })
+
+	defer h.Close()
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	return copyAndClose(file, h.Body)
+}
+
+// Close releases the response body without reading it, for callers that only
+// needed the headers; for an H3-direct response this also tears down the h3
+// transport tied to the body via bodyCloseHook. Idempotent, and a no-op once
+// the content was consumed.
+func (h *httpResponse) Close() {
+	defer device.DeferPanicToError("http Close", nil)
+
+	h.closeOnce.Do(func() { h.Body.Close() })
+}

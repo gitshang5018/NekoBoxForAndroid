@@ -1,101 +1,86 @@
-# NekoBox for Android
+# NekoBox 安卓版
 
-[![API](https://img.shields.io/badge/API-21%2B-brightgreen.svg?style=flat)](https://android-arsenal.com/api?level=21)
-[![Releases](https://img.shields.io/github/v/release/MatsuriDayo/NekoBoxForAndroid)](https://github.com/MatsuriDayo/NekoBoxForAndroid/releases)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-orange.svg)](https://www.gnu.org/licenses/gpl-3.0)
+> **本分支来源（gitshang5018 fork，upgrade/singbox-1.14）**：基于
+> [ql0202cocou/NekoBoxForAndroid](https://github.com/ql0202cocou/NekoBoxForAndroid)
+> 的 1.9.4 标签（sing-box v1.14.8-neko-1 + Xray-core v26.11.9 双核），
+> 该项目又源自已归档停更的
+> [MatsuriDayo/NekoBoxForAndroid](https://github.com/MatsuriDayo/NekoBoxForAndroid)
+> 1.4.2。原作者与贡献者署名保留在 AUTHORS，整体按 GPL-3.0 发布（见 LICENSE）。
+> 本分支改动：版本号 1.10.0（包名保持 moe.nb4a 以便覆盖升级）、HY2 节点
+> allowInsecure 默认开（自签证书节点需要，pinSHA256 仍保留）、新增升级分支 CI
+> （`.github/workflows/upgrade-build.yml`，push 到 upgrade/** 或手动触发，
+> 只编 arm64-v8a oss release 并产出 APK artifact；无签名密钥时为未签名 APK）。
 
-sing-box / universal proxy toolchain for Android.
+基于 sing-box 的 Android 通用代理客户端，内置 Xray 核心。
+本项目基于 AI 驱动的工具类型应用，旨在为开发者提供一个轻量、可扩展的网络代理解决方案。
 
-一款使用 sing-box 的 Android 通用代理软件.
+## 下载与系统要求
 
-## 下载 / Downloads
+* Android 7.0（API 24）及以上，支持 arm64-v8a 和 x86_64。
+* 前往[发布页](https://github.com/ql0202cocou/NekoBoxForAndroid/releases)下载通用 APK。
+* 版本号带 `-a` 或 `-b` 后缀的是预览版。
 
-[![GitHub All Releases](https://img.shields.io/github/downloads/Matsuridayo/NekoBoxForAndroid/total?label=downloads-total&logo=github&style=flat-square)](https://github.com/Matsuridayo/NekoBoxForAndroid/releases)
+## 界面与导航
 
-[GitHub Releases 下载](https://github.com/Matsuridayo/NekoBoxForAndroid/releases)
+* 底部提供配置、分组、路由、设置四个入口，支持点击或按住左右拖选；松手切换，拖出导航栏松手则取消。
+* 设置分为七个分类，返回首页时恢复原滚动位置，连续切换分类后也会保留。
+* 页面采用不透明的左右平移，进入分类与返回方向相反；支持从右向左布局，并遵循系统动画时长设置。
 
-**Google Play 版本自 2024 年 5 月起已被第三方控制，为非开源版本，请不要下载。**
+## 代理协议与订阅
 
-**The Google Play version has been controlled by a third party since May 2024 and is a non-open
-source version. Please do not download it.**
+支持 SOCKS（4/4a/5）、HTTP(S)、SSH、Shadowsocks、VMess、VLESS、Trojan、AnyTLS、ShadowTLS、TUIC、Hysteria 1/2 和 WireGuard。
 
-## 更新日志 & Telegram 发布频道 / Changelog & Telegram Channel
+Trojan-Go、NaïveProxy、Mieru 分别需要安装 `trojan-go-plugin`、`naive-plugin`、`mieru-plugin`；Hysteria 1 的 faketcp / wechat-video 模式也需要外部插件。
 
-https://t.me/Matsuridayo
+支持 Shadowsocks、ClashMeta、v2rayN 等常见订阅格式及 sing-box 出站。仅导入节点，忽略分流规则等其他配置。
 
-## 项目主页 & 文档 / Homepage & Documents
+## 内置核心
 
-https://matsuridayo.github.io
+| 核心 | 版本 | 用途 |
+| --- | --- | --- |
+| [sing-box](https://github.com/SagerNet/sing-box) | v1.14.8（本仓库补丁 1.14.8-neko-1），uTLS v1.9.0-alpha.1 | 承载多数协议及全部 AnyTLS 节点 |
+| [Xray-core](https://github.com/XTLS/Xray-core) | v26.11.9 | XHTTP 必需；优先承载带 REALITY 或 mldsa65Verify 的 VMess / VLESS / Trojan，并支持 Xray 特有参数 |
 
-## 支持的代理协议 / Supported Proxy Protocols
+VMess / VLESS / Trojan 可手动指定核心；若所选核心不支持节点设置，会列出冲突字段，不自动回落到其他核心。
 
-* SOCKS (4/4a/5)
-* HTTP(S)
-* SSH
-* Shadowsocks
-* VMess
-* Trojan
-* VLESS
-* AnyTLS
-* ShadowTLS
-* TUIC
-* Hysteria 1/2
-* WireGuard
-* Trojan-Go (trojan-go-plugin)
-* NaïveProxy (naive-plugin)
-* Mieru (mieru-plugin)
+Mux.Cool 由 Xray 处理。对于 Trojan TCP + TLS，实测 Xray v26.11.9 对端支持 Mux.Cool。连接本项目实测的 sing-box 1.14.4-neko-4 对端时，可在节点编辑页选择 Xray 并关闭多路复用，TCP 和 UDP 均可用。
 
-请到[这里](https://matsuridayo.github.io/nb4a-plugin/)下载插件以获得完整的代理支持.
+Xray handles Mux.Cool. For Trojan over TCP and TLS, an Xray v26.11.9 server supports it. With the tested sing-box 1.14.4-neko-4 server, select Xray in the profile editor and turn multiplexing off to use both TCP and UDP.
 
-Please visit [here](https://matsuridayo.github.io/nb4a-plugin/) to download plugins for full proxy
-supports.
+AnyTLS 支持整证书固定、独立证书信任策略、uTLS 和 ECH。升级迁移、分享链接、订阅更新及导出限制见 [AnyTLS 支持说明](libcore/anytlscompat/README.md)。
 
-## 支持的订阅格式 / Supported Subscription Format
+## 构建
 
-* 一些广泛使用的格式 (如 Shadowsocks, ClashMeta 和 v2rayN)
-* sing-box 出站
+环境要求：
 
-仅支持解析出站，即节点。分流规则等信息会被忽略。
+* JDK 17 及以上。
+* Android SDK 平台 37、构建工具 36.0.0，通过 `local.properties` 的 `sdk.dir` 或 `ANDROID_HOME` 指定路径。
+* NDK 25.0.8775105。
+* Go 1.26.x，使用该版本线的最新补丁；系统 Go 版本更高时，通过 `GOTOOLCHAIN` 指定 1.26 工具链。
 
-* Some widely used formats (like Shadowsocks, ClashMeta and v2rayN)
-* sing-box outbound
+```bash
+./run lib core      # 构建 libcore.aar
+./run lib assets    # 下载地理数据库
+./run lib plugins   # 下载 Xray 核心
+./gradlew app:assembleOssRelease
+```
 
-Only resolving outbound, i.e. nodes, is supported. Information such as diversion rules are ignored.
+未配置签名时生成未签名的 APK。
 
-## 捐助 / Donate
+## 致谢与许可
 
-<details>
+* 核心：[SagerNet/sing-box](https://github.com/SagerNet/sing-box)、[XTLS/Xray-core](https://github.com/XTLS/Xray-core)。
+* Android 界面：[shadowsocks/shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)、[SagerNet/SagerNet](https://github.com/SagerNet/SagerNet)。
+* 网页仪表板：[Yacd-meta](https://github.com/MetaCubeX/Yacd-meta)。
 
-如果这个项目对您有帮助, 可以通过捐赠的方式帮助我们维持这个项目.
+应用、快捷设置磁贴和通知图标取自 [Flaticon](https://www.flaticon.com/) 上 juicy_fish 的黑猫图标：[Black cat icons created by juicy_fish - Flaticon](https://www.flaticon.com/free-icons/black-cat)（应用图标用[手绘版](https://www.flaticon.com/free-icon/black-cat_8592304)，状态栏与磁贴用[线框版](https://www.flaticon.com/free-icon/black-cat_8592333)，缩放并略加粗线条）。这些图标按 [Flaticon 许可](https://www.flaticon.com/legal)使用、须署名，版权归原作者，不随本仓库的 GPL-3.0 授权；仓库其余部分按 [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0) 发布。
 
-捐赠满等额 50 USD 可以在「[捐赠榜](https://mtrdnt.pages.dev/donation_list)」显示头像, 如果您未被添加到这里,
-欢迎联系我们补充.
+## 项目来源
 
-Donations of 50 USD or more can display your avatar on
-the [Donation List](https://mtrdnt.pages.dev/donation_list). If you are not added here, please
-contact us to add it.
+本项目基于 [MatsuriDayo/NekoBoxForAndroid](https://github.com/MatsuriDayo/NekoBoxForAndroid)，上游长时间不维护后由本人 fork 后独立维护的一个小众分支，未在 GitHub 上建立派生仓库关联。
 
-USDT TRC20
-
-`TRhnA7SXE5Sap5gSG3ijxRmdYFiD4KRhPs`
-
-XMR
-
-`49bwESYQjoRL3xmvTcjZKHEKaiGywjLYVQJMUv79bXonGiyDCs8AzE3KiGW2ytTybBCpWJUvov8SjZZEGg66a4e59GXa6k5`
-
-</details>
-
-## Credits
-
-Core:
-
-- [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
-
-Android GUI:
-
-- [shadowsocks/shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)
-- [SagerNet/SagerNet](https://github.com/SagerNet/SagerNet)
-
-Web Dashboard:
-
-- [Yacd-meta](https://github.com/MetaCubeX/Yacd-meta)
+## 写在最后
+* 本项目主要解决一个矛盾：自建用户更加倾向于 xray-core 和 sing-box，但是代理服务商有意规避 xray-core、sing-box 生态，导致很多客户端不能同时兼容 xray-core 和 sing-box，我创建本项目主要是给自己多了一个在手机上的备用网络加速方案。
+* 本项目诞生后主要目的是：这是维护者自己使用的项目，目的是方便在手机上加速访问 GitHub、OpenRouter、Hugging Face 等开发者服务网络访问速度，维护者并不打算推广本项目做成要超过多少多少 star 的项目，维护者也不准备在本应用内加入广告。
+* 当这个工具满足维护者自己的使用需求时，维护者不想在本项目中投入太多精力，这种工具能用就差不多就得了，很多事很多风险维护者并不想卷入其中。
+* 想要 fork 本项目的开发者请注意：建议去上游 `MatsuriDayo/NekoBoxForAndroid` 处 fork。由于本人全程使用了 AI Coding 开发后直接推送，从不审计本仓库代码，整个仓库全凭 Agent 心情，我还是建议从上游仓库中获得源码。

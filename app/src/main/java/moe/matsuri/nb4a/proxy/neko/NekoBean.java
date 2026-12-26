@@ -1,6 +1,5 @@
 package moe.matsuri.nb4a.proxy.neko;
 
-import androidx.annotation.NonNull;
 
 import com.esotericsoftware.kryo.io.ByteBufferInput;
 import com.esotericsoftware.kryo.io.ByteBufferOutput;
@@ -9,8 +8,6 @@ import org.jetbrains.annotations.NotNull;
 import org.json.JSONObject;
 
 import io.nekohasekai.sagernet.fmt.AbstractBean;
-import io.nekohasekai.sagernet.fmt.KryoConverters;
-import io.nekohasekai.sagernet.ktx.Logs;
 
 public class NekoBean extends AbstractBean {
 
@@ -45,14 +42,12 @@ public class NekoBean extends AbstractBean {
 
     @NotNull
     public static JSONObject tryParseJSON(String input) {
-        JSONObject ret;
         try {
-            ret = new JSONObject(input);
-        } catch (Exception e) {
-            ret = new JSONObject();
-            Logs.INSTANCE.e(e);
+            return new JSONObject(input);
+        } catch (Exception ignored) {
+            // 旧数据沿用空对象兜底；解码也用于纯构建快照，不依赖日志或 JNI。
+            return new JSONObject();
         }
-        return ret;
     }
 
     public String displayType() {
@@ -65,31 +60,8 @@ public class NekoBean extends AbstractBean {
     }
 
     @Override
-    public boolean canICMPing() {
-        return false;
-    }
-
-    @Override
     public boolean canTCPing() {
         return false;
     }
 
-    @NotNull
-    @Override
-    public NekoBean clone() {
-        return KryoConverters.deserialize(new NekoBean(), KryoConverters.serialize(this));
-    }
-
-    public static final Creator<NekoBean> CREATOR = new CREATOR<NekoBean>() {
-        @NonNull
-        @Override
-        public NekoBean newInstance() {
-            return new NekoBean();
-        }
-
-        @Override
-        public NekoBean[] newArray(int size) {
-            return new NekoBean[size];
-        }
-    };
 }

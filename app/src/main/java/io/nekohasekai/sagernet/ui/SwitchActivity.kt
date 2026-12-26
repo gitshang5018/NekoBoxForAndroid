@@ -4,8 +4,8 @@ import android.os.Bundle
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.ProfileManager
-import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
+import io.nekohasekai.sagernet.database.ProfileRepository
+import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 
 class SwitchActivity : ThemedActivity(R.layout.layout_empty),
     ConfigurationFragment.SelectCallback {
@@ -15,10 +15,14 @@ class SwitchActivity : ThemedActivity(R.layout.layout_empty),
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // 同 ProfileSelectActivity：进程恢复时 Fragment 已按 arguments 重建
+        if (savedInstanceState != null) return
         supportFragmentManager.beginTransaction()
             .replace(
                 R.id.fragment_holder,
-                ConfigurationFragment(true, null, R.string.action_switch)
+                ConfigurationFragment.newSelectInstance(
+                    ConfigurationFragment.NO_SELECTION, ConfigurationFragment.NO_SELECTION, R.string.action_switch
+                )
             )
             .commitAllowingStateLoss()
     }
@@ -26,10 +30,8 @@ class SwitchActivity : ThemedActivity(R.layout.layout_empty),
     override fun returnProfile(profileId: Long) {
         val old = DataStore.selectedProxy
         DataStore.selectedProxy = profileId
-        runOnMainDispatcher {
-            ProfileManager.postUpdate(old, true)
-            ProfileManager.postUpdate(profileId, true)
-        }
+        // 刷新要重读行，放到后台；进程级：finish() 之后照常完成，不碰界面
+        runOnDefaultDispatcher { ProfileRepository.postSelectionChanged(old, profileId) }
         SagerNet.reloadService()
         finish()
     }

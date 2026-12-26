@@ -1,0 +1,102 @@
+{
+  "status": "ok",
+  "build": {
+    "mainEntId": 1,
+    "selectorGroupId": -1,
+    "profileTagMap": {},
+    "trafficMap": {
+      "proxy": [
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "boxIndexNames": {
+      "outbound[0]": "golden-gdnshy-exit",
+      "outbound[1]": "golden-gdnshy-middle",
+      "outbound[2]": "golden-gdnshy-first"
+    },
+    "boxTagNames": {
+      "c-0-3": "golden-gdnshy-middle",
+      "g-2": "golden-gdnshy-first",
+      "proxy": "golden-gdnshy-exit"
+    }
+  },
+  "external": [
+    {
+      "file": "ext-0.hysteria-plugin.json",
+      "pluginId": "hysteria-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 0,
+          "chainIndex": 0,
+          "profileId": 4,
+          "port": 37347,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 41437,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    },
+    {
+      "file": "ext-1.hysteria-plugin.json",
+      "pluginId": "hysteria-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 1,
+          "chainIndex": 0,
+          "profileId": 3,
+          "port": 40381,
+          "finalAddress": "127.0.0.1",
+          "finalPort": 40289,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null
+        }
+      ]
+    },
+    {
+      "file": "ext-2.hysteria-plugin.json",
+      "pluginId": "hysteria-plugin",
+      "controller": null,
+      "tempFiles": [],
+      "hops": [
+        {
+          "index": 2,
+          "chainIndex": 0,
+          "profileId": 2,
+          "port": 43615,
+          "finalAddress": "hy1-first.example.com",
+          "finalPort": 1080,
+          "inboundTag": null,
+          "outboundTag": null,
+          "localAuth": null,
+          "resolver": {
+            "network": "udp",
+            "address": "127.0.0.1",
+            "port": 45875
+          }
+        }
+      ]
+    }
+  ],
+  "dynamic": {
+    "ports": [
+      37347,
+      40381,
+      43615,
+      41437,
+      40289,
+      45875
+    ],
+    "paths": [],
+    "secrets": []
+  }
+}
