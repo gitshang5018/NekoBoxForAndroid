@@ -36,3 +36,8 @@ fi
 
 export ANDROID_NDK_HOME=$_NDK
 export NDK=$_NDK
+
+# 固定 Go 工具链到 libcore/go.mod 声明的版本：runner 预装的 Go 1.27 已移除
+# godebug gotypesalias，gomobile 的 go.mod 还带着它，直接用新工具链会报错。
+# GOTOOLCHAIN 让 go 命令自动下载并使用指定版本，不改任何 go.mod。
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.12}"
