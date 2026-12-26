@@ -12,6 +12,12 @@ fi
 
 _NDK_VERSION=25.0.8775105
 _NDK="$ANDROID_HOME/ndk/$_NDK_VERSION"
+# CI runner 只预装新版 NDK、没有固定版时，用 sdkmanager 装固定版（不放宽版本要求）。
+# 本地没有 sdkmanager 或装失败则走下面的原有报错，不静默换版本。
+if [ ! -f "$_NDK/source.properties" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+  echo "Installing pinned NDK $_NDK_VERSION via sdkmanager..."
+  yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$_NDK_VERSION" > /dev/null || true
+fi
 [ -f "$_NDK/source.properties" ] || _NDK="$ANDROID_NDK_HOME"
 [ -f "$_NDK/source.properties" ] || _NDK="$NDK"
 [ -f "$_NDK/source.properties" ] || _NDK="$ANDROID_HOME/ndk-bundle"
