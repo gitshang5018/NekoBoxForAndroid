@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet
 import android.annotation.SuppressLint
 import android.app.*
 import android.content.ClipData
+import android.content.ComponentCallbacks2
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
