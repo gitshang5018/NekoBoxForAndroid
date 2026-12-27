@@ -121,6 +121,22 @@ class TrafficLooper(private val data: BaseService.Data, private val owner: Proxy
     companion object {
         private const val CHECKPOINT_INTERVAL_MS = 60_000L
 
+        // 没人看速度时的采样间隔：计数器是累计值，拉长间隔不丢字节，速率按实际
+        // 间隔折算；落库检查点本来就是 60 秒。5 秒兼顾亮屏后通知速度的恢复延迟。
+        internal const val BACKGROUND_SAMPLE_INTERVAL_MS = 5_000L
+
+        // 下一轮采样前等多久。有人看（前台界面回调或亮屏通知）按用户设的间隔；
+        // 只记账（速度显示关）或没人看时降到后台间隔，不再每秒跨 JNI 查计数器。
+        internal fun loopDelayMs(
+            speedIntervalMs: Long,
+            hasForegroundCallback: Boolean,
+            notificationListening: Boolean,
+        ): Long = when {
+            speedIntervalMs == 0L -> BACKGROUND_SAMPLE_INTERVAL_MS
+            hasForegroundCallback || notificationListening -> speedIntervalMs
+            else -> maxOf(speedIntervalMs, BACKGROUND_SAMPLE_INTERVAL_MS)
+        }
+
         // loop() 会不会跑：速度显示关闭且不统计节点流量时直接返回
         fun enabled() = DataStore.speedInterval != 0 || DataStore.profileTrafficStatistics
 
@@ -195,9 +211,14 @@ class TrafficLooper(private val data: BaseService.Data, private val owner: Proxy
         val delayMs = DataStore.speedInterval.toLong()
         val showDirectSpeed = DataStore.showDirectSpeed
         val profileTrafficStatistics = DataStore.profileTrafficStatistics
-        // 关闭测速显示时仍每秒采样，节点累计与周期落库继续运行。
+        // 关闭测速显示时只记账：累计与周期落库照常，采样降到后台间隔（见 loopDelayMs）。
         val countingOnly = delayMs == 0L
-        val loopDelay = if (countingOnly) 1000L else delayMs
+
+        fun nextLoopDelay() = loopDelayMs(
+            delayMs,
+            data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND),
+            data.notification?.listenPostSpeed == true,
+        )
 
         // 单轮统计；每条提前 return 都落到下方 while 里的 delay
         suspend fun loopOnce() {
@@ -249,7 +270,8 @@ class TrafficLooper(private val data: BaseService.Data, private val owner: Proxy
         }
 
         // 启动时已经建账，仍在经过一个采样间隔后才发布第一轮速率。
-        delay(loopDelay)
+        // 每轮按当前有没有人看速度重算间隔：息屏/退后台后自动降频，回来自动恢复。
+        delay(nextLoopDelay())
         while (coroutineContext.isActive) {
             try {
                 loopOnce()
@@ -260,7 +282,7 @@ class TrafficLooper(private val data: BaseService.Data, private val owner: Proxy
                 // appScope 上且没有 CoroutineExceptionHandler，逃逸即崩溃 :bg
                 Logs.w(e)
             }
-            delay(loopDelay)
+            delay(nextLoopDelay())
         }
     }
 }

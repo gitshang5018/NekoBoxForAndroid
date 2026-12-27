@@ -94,4 +94,19 @@ class TrafficLooperPartsTest {
         posts.endRound(emptySet())
         assertEquals(listOf("all"), posts.itemsFor("a", changed, all()))
     }
+
+    @Test
+    fun `采样间隔：有人看按设置，没人看或只记账降到后台间隔`() {
+        val background = TrafficLooper.BACKGROUND_SAMPLE_INTERVAL_MS
+        // 前台界面或亮屏通知在看：按用户设的间隔
+        assertEquals(1000L, TrafficLooper.loopDelayMs(1000, true, false))
+        assertEquals(1000L, TrafficLooper.loopDelayMs(1000, false, true))
+        assertEquals(3000L, TrafficLooper.loopDelayMs(3000, true, true))
+        // 没人看：不低于后台间隔；用户设得更慢时不擅自加快
+        assertEquals(background, TrafficLooper.loopDelayMs(1000, false, false))
+        assertEquals(10_000L, TrafficLooper.loopDelayMs(10_000, false, false))
+        // 速度显示关（只记账）：恒为后台间隔，与有没有人看无关
+        assertEquals(background, TrafficLooper.loopDelayMs(0, true, true))
+        assertEquals(background, TrafficLooper.loopDelayMs(0, false, false))
+    }
 }

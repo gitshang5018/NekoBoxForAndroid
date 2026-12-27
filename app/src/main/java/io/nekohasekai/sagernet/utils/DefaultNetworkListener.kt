@@ -23,7 +23,6 @@ object DefaultNetworkListener {
         class Stop(val key: Any) : NetworkMessage()
 
         class Put(val source: Callback, val network: Network) : NetworkMessage()
-        class Update(val source: Callback, val network: Network) : NetworkMessage()
         class Lost(val source: Callback, val network: Network) : NetworkMessage()
     }
 
@@ -63,11 +62,10 @@ object DefaultNetworkListener {
                 if (callback != null) unregister(callback)
             }
 
-            is NetworkMessage.Put -> if (message.source === activeCallback) {
+            // 同一个默认网络重复 Put 不再通知：订阅者只拿到 Network 本身，
+            // 重复通知只会让它们重复做 binder 调用（查链路属性、setUnderlyingNetworks）。
+            is NetworkMessage.Put -> if (message.source === activeCallback && network != message.network) {
                 network = message.network
-                notifyListeners(listeners.values, network)
-            }
-            is NetworkMessage.Update -> if (message.source === activeCallback && network == message.network) {
                 notifyListeners(listeners.values, network)
             }
             is NetworkMessage.Lost -> if (message.source === activeCallback && network == message.network) {
@@ -87,11 +85,10 @@ object DefaultNetworkListener {
         override fun onAvailable(network: Network) =
             runBlocking { networkActor.send(NetworkMessage.Put(this@Callback, network)) }
 
-        override fun onCapabilitiesChanged(
-            network: Network, networkCapabilities: NetworkCapabilities
-        ) { // it's a good idea to refresh capabilities
-            runBlocking { networkActor.send(NetworkMessage.Update(this@Callback, network)) }
-        }
+        // 不覆写 onCapabilitiesChanged：信号强度等能力变化触发很频繁，而订阅者
+        // 只关心默认网络是哪一个（Network 对象），能力变化不改变它。以前每次都
+        // 转发，订阅者随之重复查链路属性、重复 setUnderlyingNetworks，纯耗电。
+        // 网络真换了会走 onAvailable/onLost，不受影响。
 
         override fun onLost(network: Network) =
             runBlocking { networkActor.send(NetworkMessage.Lost(this@Callback, network)) }

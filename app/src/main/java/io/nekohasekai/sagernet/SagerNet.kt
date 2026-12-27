@@ -145,7 +145,9 @@ class SagerNet : Application(),
             if (isBgProcess) updateNotificationChannels()
 
             runOnDefaultDispatcher {
-                PackageCache.register()
+                // 主进程不预热整机包扫描（见 PackageCache.register），冷启动少抢 CPU、
+                // 少常驻一份 PackageInfo 列表；:bg 仍预热，首个连接不用等扫描。
+                PackageCache.register(eagerLoad = isBgProcess)
                 cleanWebview()
             }
         }
@@ -226,7 +228,18 @@ class SagerNet : Application(),
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
 
-        Libcore.forceGc()
+        // 只在真有内存压力时强制 Go GC：RUNNING_LOW/CRITICAL 是系统内存吃紧，
+        // BACKGROUND 起是进程进缓存 LRU。UI_HIDDEN（每次退后台）和
+        // RUNNING_MODERATE 不是压力信号，以前也强制 GC，纯耗电还可能卡一下；
+        // Go 运行时平时自己会回收。level 数值跨类别不单调，只能逐个列。
+        when (level) {
+            ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW,
+            ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL,
+            ComponentCallbacks2.TRIM_MEMORY_BACKGROUND,
+            ComponentCallbacks2.TRIM_MEMORY_MODERATE,
+            ComponentCallbacks2.TRIM_MEMORY_COMPLETE,
+            -> Libcore.forceGc()
+        }
     }
 
     @SuppressLint("InlinedApi")

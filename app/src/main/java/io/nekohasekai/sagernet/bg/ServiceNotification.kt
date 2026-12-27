@@ -64,9 +64,11 @@ class ServiceNotification(
         }
     }
 
-    // written on the main thread, read by TrafficLooper on Dispatchers.Default
+    // written on the main thread, read by TrafficLooper on Dispatchers.Default.
+    // 初值取当前屏幕状态：息屏时启动服务（开机自启、快捷开关）若默认 true，
+    // 在下一次亮/息屏广播前会一直每秒重建通知，TrafficLooper 也不会降频。
     @Volatile
-    var listenPostSpeed = true
+    var listenPostSpeed = SagerNet.power.isInteractive
 
     // 只在 TrafficLooper 的循环里读写。空闲时每次的速度数据完全相同，
     // 跳过重建通知和 notify() 这次跨进程调用
@@ -194,9 +196,9 @@ class ServiceNotification(
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (owner.data.state == BaseService.State.Connected) {
-            listenPostSpeed = intent.action == Intent.ACTION_SCREEN_ON
-        }
+        // 不看连接状态：Connecting 期间息屏也要记下，否则连上后仍按亮屏每秒刷通知。
+        // 未连接时 TrafficLooper 不推速度，这个标志只是屏幕状态的记录。
+        listenPostSpeed = intent.action == Intent.ACTION_SCREEN_ON
     }
 
 

@@ -78,6 +78,9 @@ class BaseService {
 
         // serial dispatcher only, see Interface.preInit
         var upstreamInterfaceName: String? = null
+        var upstreamNetwork: Network? = null
+        // 上游网络曾经有过、后来丢失：恢复时即使接口名相同也要重置旧连接
+        var upstreamLost = false
 
         val receiver = broadcastReceiver { ctx, intent ->
             when (intent.action) {
@@ -491,15 +494,30 @@ class BaseService {
         fun onDefaultNetworkChanged(network: Network?) {
             SagerNet.underlyingNetwork = network
             if (network == null) {
+                if (data.upstreamNetwork != null) data.upstreamLost = true
+                data.upstreamNetwork = null
                 data.upstreamInterfaceName = null
                 return
             }
-            val link = SagerNet.connectivity.getLinkProperties(network) ?: return
+            val previousNetwork = data.upstreamNetwork
+            val recovered = data.upstreamLost
+            data.upstreamNetwork = network
+            data.upstreamLost = false
+            // 同一个网络的重复通知不查链路属性（binder IPC），接口名不会变。
+            if (network == previousNetwork && data.upstreamInterfaceName != null) return
             val oldName = data.upstreamInterfaceName
-            val newName = link.interfaceName
+            val newName = SagerNet.connectivity.getLinkProperties(network)?.interfaceName
             data.upstreamInterfaceName = newName
-            if (oldName != null && newName != null && oldName != newName) {
-                Logs.d("Network changed: $oldName -> $newName")
+            // 重置旧连接的三种情况：接口换了（WiFi<->移动数据）；断网后恢复
+            // （哪怕还是同一接口，旧连接的源地址/路由已失效）；默认网络对象换了
+            // 但接口名相同（换 WiFi AP、移动数据重拨）。以前只认第一种，后两种
+            // 旧连接要等各自超时才断，表现为切网后长时间假死。
+            // 首次拿到网络（previousNetwork 为空且没丢过）不重置：还没有旧连接。
+            val changed = recovered ||
+                (oldName != null && newName != null && oldName != newName) ||
+                (previousNetwork != null && previousNetwork != network && oldName != null)
+            if (changed) {
+                Logs.d("Network changed: $oldName -> $newName (recovered=$recovered)")
                 if (DataStore.networkChangeResetConnections) Libcore.resetAllConnections()
             }
         }

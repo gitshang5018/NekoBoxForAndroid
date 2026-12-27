@@ -36,14 +36,18 @@ object PackageCache {
     private var lastFailureAt = 0L
     private const val RETRY_AFTER_MS = 10_000L
 
-    // called from init (suspend)：确保已加载并注册包变更监听，只注册一次
-    fun register() {
+    // 注册包变更监听，只注册一次。eagerLoad 为真时顺带预热整机包扫描：
+    // :bg 进程每个新连接都要按 uid 查包名，预热避免首个连接等扫描；
+    // 主进程只有打开应用选择/关于页时才用得到，冷启动不扫、不常驻整份
+    // PackageInfo 列表，首次用到时 awaitLoadSync 再加载（结果一样新）。
+    fun register(eagerLoad: Boolean = true) {
         if (registerd.getAndSet(true)) return
         try {
-            ensureLoaded()
+            if (eagerLoad) ensureLoaded()
             app.listenForPackageChanges {
-                // 广播在主线程回调，整机包扫描放到后台；失败时保留旧缓存
-                runOnDefaultDispatcher {
+                // 广播在主线程回调，整机包扫描放到后台；失败时保留旧缓存。
+                // 还没加载过就不用扫：首次加载时读到的本来就是最新列表。
+                if (isLoaded) runOnDefaultDispatcher {
                     runCatching { reload() }.onFailure { Logs.w(it) }
                     labelMap.clear()
                 }
