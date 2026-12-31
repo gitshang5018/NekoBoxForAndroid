@@ -45,14 +45,28 @@ class GuardedProcessPool(private val onFatal: suspend (IOException) -> Unit) : C
         // 守护与重启逻辑不看它
         val state = GuardedProcessState()
 
+        // 输出尾巴：日志关闭时也不丢，进程没起来时拼进报错（见 OutputTail）
+        private val tail = OutputTail()
+
+        init {
+            state.tailProvider = { tail.text(redactOutput) }
+        }
+
         private fun streamLogger(input: InputStream) = try {
             input.bufferedReader().use { lines ->
                 lines.forEachLine {
+                    tail.add(it)
                     if (Logs.enabled) Libcore.nekoLogPrintln("[$cmdName] ${redactOutput(it)}")
                 }
             }
         } catch (_: IOException) {
         }    // 忽略
+
+        // 致命报错带上输出尾巴：核心为什么退出，最后一行通常就是原因
+        private fun fatal(message: String): IOException {
+            val output = tail.text(redactOutput)
+            return IOException(if (output.isEmpty()) message else "$message\n$output")
+        }
 
         private val cmdName = File(cmd.first()).nameWithoutExtension
 
@@ -116,13 +130,13 @@ class GuardedProcessPool(private val onFatal: suspend (IOException) -> Unit) : C
                     coroutineContext.ensureActive()
                     val killed = exitCode == 128 + OsConstants.SIGKILL
                     if (!restartBudget.allowRestart(killed, SystemClock.elapsedRealtime() - startTime)) {
-                        throw IOException(
+                        throw fatal(
                             if (killed) "$cmdName repeatedly killed; stopping restarts"
                             else "$cmdName keeps exiting (exit code: $exitCode); stopping restarts"
                         )
                     }
                     when {
-                        SystemClock.elapsedRealtime() - startTime < 1000 -> throw IOException(
+                        SystemClock.elapsedRealtime() - startTime < 1000 -> throw fatal(
                             "$cmdName exits too fast (exit code: $exitCode)"
                         )
 

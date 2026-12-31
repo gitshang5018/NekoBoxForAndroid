@@ -16,6 +16,30 @@ interface ProcessState {
 
     /** 已退出的次数（代次）。探测前后不同，说明探测跨过了一次进程退出 */
     val exits: Int
+
+    /** 进程最近输出的尾巴（已脱敏），进程没起来时给报错带上原因；没有输出为空串 */
+    fun outputTail(): String
+}
+
+/**
+ * 外核进程输出的尾巴：只留最后若干行，进程启动失败时拼进报错。
+ * 日志关闭（panic 档）时 streamLogger 不写日志页，没有这个尾巴，
+ * 用户只看到「连接被拒绝」，看不到核心为什么没起来。
+ * 存的是原文，取出时才脱敏：日志关闭时不必逐行付脱敏（解析配置）的开销，
+ * 原文只在内存里、不落盘不进日志。
+ */
+class OutputTail(private val maxLines: Int = 20) {
+    private val lines = ArrayDeque<String>()
+
+    @Synchronized
+    fun add(line: String) {
+        lines.addLast(line.take(500))
+        while (lines.size > maxLines) lines.removeFirst()
+    }
+
+    @Synchronized
+    fun text(redact: (String) -> String): String =
+        lines.joinToString("\n") { redact(it) }
 }
 
 /**
@@ -55,4 +79,10 @@ class GuardedProcessState : ProcessState {
     fun onAbandoned() {
         abandoned = true
     }
+
+    // Guard 注入：读它的输出尾巴并脱敏。状态对象先于进程创建，注入前为空串
+    @Volatile
+    var tailProvider: (() -> String)? = null
+
+    override fun outputTail(): String = tailProvider?.invoke().orEmpty()
 }

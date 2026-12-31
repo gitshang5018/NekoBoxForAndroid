@@ -208,7 +208,10 @@ abstract class BoxInstance(
                 targets += hop to LocalPortTarget(hop.localPort, strict, hop.localAuth, processState)
             }
         }
-        awaitExternalCores(targets)
+        // strict（内置 Xray）box 前等就绪；非 strict 的 socks 入站可能要等隧道握手
+        // 成功才监听（yamabiko），而握手流量经映射入站出去、映射入站要 box 起来
+        // 才有，box 前等它必然超时。非 strict 改到 box 后等
+        awaitExternalCores(targets.filter { it.second.strict })
         // 等待刚结束时被关闭：外核进程已由 close() 停掉，不再启动 box
         if (isClosed()) return
         checkExternalAuth()
@@ -220,11 +223,32 @@ abstract class BoxInstance(
         } catch (e: Exception) {
             throw config.withBoxErrorProfileName(e)
         }
+        awaitExternalCoresAfterBox(targets.filter { !it.second.strict })
     }
 
-    // 启动就绪：外核进程起来之后、box.start() 之前，等计划里每个跳实例的本机入站就绪。
-    // 内置 Xray 逐个端口用跳实例的本机 socks 凭据完成 SOCKS5 用户名 / 密码握手，等不到或守护放弃
-    // 进程就失败（进程退出后被守护重启不算失败，等监听回来）；其余核心只等端口能连上，等不到记警告照常启动。
+    // box 起来后等非 strict 外核的本机入站就绪：握手经映射入站出去要几秒，
+    // 不等的话用户立刻测速只会看到连接被拒绝。等不到不拆 box（同组未选中的
+    // 成员也在这里），记警告并带上核心输出尾巴，原因进日志页
+    private suspend fun awaitExternalCoresAfterBox(targets: List<Pair<ExternalHop, LocalPortTarget>>) {
+        if (targets.isEmpty()) return
+        val statuses = awaitLocalPorts(targets.map { it.second }, READY_AFTER_BOX_TIMEOUT_MS, ::isClosed)
+        targets.zip(statuses).forEach { (pair, status) ->
+            val (hop, target) = pair
+            if (status.ready) return@forEach
+            val tail = target.process.outputTail()
+            Logs.w(
+                "${hop.pluginId}: ${hop.bean.displayName()} local inbound not ready after " +
+                    "$READY_AFTER_BOX_TIMEOUT_MS ms" +
+                    (status.lastError?.let { " ($it)" }.orEmpty()) +
+                    (if (tail.isEmpty()) "" else "\n$tail")
+            )
+        }
+    }
+
+    // 启动就绪：外核进程起来之后、box.start() 之前，等 strict 跳实例（内置 Xray）的本机入站就绪。
+    // 逐个端口用跳实例的本机 socks 凭据完成 SOCKS5 用户名 / 密码握手，等不到或守护放弃
+    // 进程就失败（进程退出后被守护重启不算失败，等监听回来）。非 strict 的在 box 后等
+    // （awaitExternalCoresAfterBox）。
     // 实例被关闭或协程被取消时立即停止等待（抛 CancellationException）
     private suspend fun awaitExternalCores(targets: List<Pair<ExternalHop, LocalPortTarget>>) {
         if (targets.isEmpty()) return
@@ -296,6 +320,10 @@ abstract class BoxInstance(
         // 模拟器上外核起来后几十毫秒内各入站就绪；5 秒约为百倍余量，覆盖低端机冷启动。进程退出会立即报错，
         // 这个时限只在进程活着却不监听（例如端口被占用但只记错误日志）时才会等满
         private const val READY_TIMEOUT_MS = 5_000L
+
+        // 非 strict 外核 box 后就绪时限：yamabiko 要先经映射入站完成隧道握手才监听
+        // socks，握手重试退避最长 3 秒一轮；20 秒覆盖几轮重试与慢线路
+        private const val READY_AFTER_BOX_TIMEOUT_MS = 20_000L
 
         // 认证检查一次握手的读时限：Xray 拒绝时立即应答并断开，只有异常情况才会等满；比就绪探测宽，
         // 免得负载高时把还没来得及的应答当成没有被接受

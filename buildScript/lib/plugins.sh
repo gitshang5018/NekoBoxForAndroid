@@ -80,19 +80,26 @@ command -v go >/dev/null || { echo "go toolchain missing, cannot build yamabiko 
 git clone --depth 1 --branch "$YAMABIKO_VERSION" https://github.com/AFK-in-RL/yamabiko "$TMP/yamabiko"
 grep -q "github.com/AFK-in-RL/tsubasa" "$TMP/yamabiko/go.mod" || { echo "yamabiko go.mod does not reference tsubasa"; exit 1; }
 for abi in $ABIS; do
+  # 两个 ABI 都 cgo 外部链接、用 NDK clang，与 libxray.so 和官方 Android 包
+  # （gomobile cgo）一致。arm64 曾用 CGO_ENABLED=0，真机上 sidecar 没起来
+  # （连接被拒绝、无日志），排除纯静态 Go 运行时在 Android 上的嫌疑
   if [ "$abi" = x86_64 ]; then
-    # android/amd64 必须 cgo 外部链接，用 NDK clang
     goarch=amd64
-    cc=$(ls "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang 2>/dev/null | sort -V | tail -1)
-    [ -n "$cc" ] && [ -x "$cc" ] || { echo "NDK x86_64 clang not found under ANDROID_HOME"; exit 1; }
-    (cd "$TMP/yamabiko" && CGO_ENABLED=1 CC="$cc" GOOS=android GOARCH=$goarch \
-      go build -trimpath -ldflags "-s -w" -o "$TMP/next/$abi/libtsubasa.so" ./cmd/yamabiko)
+    triple=x86_64-linux-android24
   else
     goarch=arm64
-    (cd "$TMP/yamabiko" && CGO_ENABLED=0 GOOS=android GOARCH=$goarch \
-      go build -trimpath -ldflags "-s -w" -o "$TMP/next/$abi/libtsubasa.so" ./cmd/yamabiko)
+    triple=aarch64-linux-android24
   fi
+  cc=$(ls "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/$triple-clang 2>/dev/null | sort -V | tail -1)
+  [ -n "$cc" ] && [ -x "$cc" ] || { echo "NDK $triple clang not found under ANDROID_HOME"; exit 1; }
+  (cd "$TMP/yamabiko" && CGO_ENABLED=1 CC="$cc" GOOS=android GOARCH=$goarch \
+    go build -trimpath -ldflags "-s -w" -o "$TMP/next/$abi/libtsubasa.so" ./cmd/yamabiko)
   is_elf "$TMP/next/$abi/libtsubasa.so" || { echo "libtsubasa.so ($abi) is not an ELF binary"; exit 1; }
+  # ELF 属性校验：Android 解释器 + 动态链接 libc，缺一真机 exec 就起不来
+  readelf -lW "$TMP/next/$abi/libtsubasa.so" | grep -q '/system/bin/linker' \
+    || { echo "libtsubasa.so ($abi) has no Android interpreter"; exit 1; }
+  readelf -dW "$TMP/next/$abi/libtsubasa.so" | grep -q 'NEEDED.*libc\.so' \
+    || { echo "libtsubasa.so ($abi) is not dynamically linked to libc"; exit 1; }
 done
 rm -rf "$TMP/yamabiko"
 

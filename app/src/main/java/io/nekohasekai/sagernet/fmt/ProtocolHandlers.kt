@@ -667,8 +667,10 @@ fun externalCore(bean: AbstractBean): ExternalCore? = when (bean) {
         config = { hop, _, _ -> bean.buildTsubasaConfig(hop.localPort, hop.target) },
         launch = { pluginPath, config, writeCacheFile, _ ->
             val configFile = writeCacheFile("tsubasa", "toml", config)
+            // -v：握手失败/重试原因只在 verbose 下输出，进程没起来时靠它定位
+            //（输出进 GuardedProcessPool 的尾巴缓冲，日志页按档位显示）
             ExternalCoreLaunch(
-                listOf(pluginPath, "-config", configFile.absolutePath),
+                listOf(pluginPath, "-v", "-config", configFile.absolutePath),
                 mapOf("TSUBASA_PASSWORD" to bean.password),
             )
         },
