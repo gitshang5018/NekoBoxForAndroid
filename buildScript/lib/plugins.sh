@@ -80,9 +80,18 @@ command -v go >/dev/null || { echo "go toolchain missing, cannot build yamabiko 
 git clone --depth 1 --branch "$YAMABIKO_VERSION" https://github.com/AFK-in-RL/yamabiko "$TMP/yamabiko"
 grep -q "github.com/AFK-in-RL/tsubasa" "$TMP/yamabiko/go.mod" || { echo "yamabiko go.mod does not reference tsubasa"; exit 1; }
 for abi in $ABIS; do
-  if [ "$abi" = x86_64 ]; then goarch=amd64; else goarch=arm64; fi
-  (cd "$TMP/yamabiko" && CGO_ENABLED=0 GOOS=android GOARCH=$goarch \
-    go build -trimpath -ldflags "-s -w" -o "$TMP/next/$abi/libtsubasa.so" ./cmd/yamabiko)
+  if [ "$abi" = x86_64 ]; then
+    # android/amd64 必须 cgo 外部链接，用 NDK clang
+    goarch=amd64
+    cc=$(ls "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang 2>/dev/null | sort -V | tail -1)
+    [ -n "$cc" ] && [ -x "$cc" ] || { echo "NDK x86_64 clang not found under ANDROID_HOME"; exit 1; }
+    (cd "$TMP/yamabiko" && CGO_ENABLED=1 CC="$cc" GOOS=android GOARCH=$goarch \
+      go build -trimpath -ldflags "-s -w" -o "$TMP/next/$abi/libtsubasa.so" ./cmd/yamabiko)
+  else
+    goarch=arm64
+    (cd "$TMP/yamabiko" && CGO_ENABLED=0 GOOS=android GOARCH=$goarch \
+      go build -trimpath -ldflags "-s -w" -o "$TMP/next/$abi/libtsubasa.so" ./cmd/yamabiko)
+  fi
   is_elf "$TMP/next/$abi/libtsubasa.so" || { echo "libtsubasa.so ($abi) is not an ELF binary"; exit 1; }
 done
 rm -rf "$TMP/yamabiko"
