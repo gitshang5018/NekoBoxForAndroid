@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_SS
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_SSH
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TROJAN
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TROJAN_GO
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TSUBASA
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TUIC
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_VMESS
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_WG
@@ -31,6 +32,9 @@ import io.nekohasekai.sagernet.fmt.hysteria.toUri
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
 import io.nekohasekai.sagernet.fmt.mieru.buildMieruConfig
+import io.nekohasekai.sagernet.fmt.tsubasa.TsubasaBean
+import io.nekohasekai.sagernet.fmt.tsubasa.buildTsubasaConfig
+import io.nekohasekai.sagernet.fmt.tsubasa.toUri
 import io.nekohasekai.sagernet.fmt.naive.NaiveBean
 import io.nekohasekai.sagernet.fmt.naive.buildNaiveConfig
 import io.nekohasekai.sagernet.fmt.naive.toUri
@@ -101,6 +105,7 @@ fun ProxyEntity.putByteArray(byteArray: ByteArray) {
         TYPE_TROJAN -> trojanBean = load(TrojanBean())
         TYPE_TROJAN_GO -> trojanGoBean = load(TrojanGoBean())
         TYPE_MIERU -> mieruBean = load(MieruBean())
+        TYPE_TSUBASA -> tsubasaBean = load(TsubasaBean())
         TYPE_NAIVE -> naiveBean = load(NaiveBean())
         TYPE_HYSTERIA -> hysteriaBean = load(HysteriaBean())
         TYPE_SSH -> sshBean = load(SSHBean())
@@ -124,6 +129,7 @@ fun ProxyEntity.displayType(): String = when (type) {
     TYPE_TROJAN -> "Trojan"
     TYPE_TROJAN_GO -> "Trojan-Go"
     TYPE_MIERU -> "Mieru"
+    TYPE_TSUBASA -> "Tsubasa"
     TYPE_NAIVE -> "Naïve"
     TYPE_HYSTERIA -> hysteriaBean?.let { "Hysteria" + it.protocolVersion } ?: "Hysteria"
     TYPE_SSH -> "SSH"
@@ -147,6 +153,7 @@ fun ProxyEntity.beanForType(): AbstractBean? = when (type) {
     TYPE_TROJAN -> trojanBean
     TYPE_TROJAN_GO -> trojanGoBean
     TYPE_MIERU -> mieruBean
+    TYPE_TSUBASA -> tsubasaBean
     TYPE_NAIVE -> naiveBean
     TYPE_HYSTERIA -> hysteriaBean
     TYPE_SSH -> sshBean
@@ -181,7 +188,7 @@ fun ProxyEntity.needExternal(decision: CoreDecision): Boolean =
     when (decision) {
         is CoreDecision.Selected -> decision.core != DialCore.SING_BOX
         CoreDecision.Fixed -> when (type) {
-            TYPE_TROJAN_GO, TYPE_MIERU, TYPE_NAIVE, TYPE_NEKO -> true
+            TYPE_TROJAN_GO, TYPE_MIERU, TYPE_TSUBASA, TYPE_NAIVE, TYPE_NEKO -> true
             TYPE_HYSTERIA -> !hysteriaBean!!.canUseSingBox()
             else -> false
         }
@@ -218,6 +225,7 @@ fun ProxyEntity.putBean(bean: AbstractBean): ProxyEntity {
     trojanBean = null
     trojanGoBean = null
     mieruBean = null
+    tsubasaBean = null
     naiveBean = null
     hysteriaBean = null
     sshBean = null
@@ -263,6 +271,11 @@ fun ProxyEntity.putBean(bean: AbstractBean): ProxyEntity {
         is MieruBean -> {
             type = TYPE_MIERU
             mieruBean = bean
+        }
+
+        is TsubasaBean -> {
+            type = TYPE_TSUBASA
+            tsubasaBean = bean
         }
 
         is NaiveBean -> {
@@ -454,6 +467,7 @@ fun standardLink(bean: AbstractBean): String {
         is NaiveBean -> bean.toUri()
         is HysteriaBean -> bean.toUri()
         is TuicBean -> bean.toUri()
+        is TsubasaBean -> bean.toUri()
         is AnyTLSBean -> bean.toUri()
         else -> bean.toUniversalLink()
     }
@@ -642,6 +656,17 @@ fun externalCore(bean: AbstractBean): ExternalCore? = when (bean) {
                     "MIERU_PROTECT_PATH" to "protect_path",
                 ),
             )
+        },
+    )
+
+    // yamabiko 核心（AFK-in-RL/tsubasa 客户端，PolyForm Noncommercial 非商用）内置 sidecar：
+    // 每节点一个进程，socks-listen 入站，sing-box 经映射入站转发服务器流量防回环
+    is TsubasaBean -> ExternalCore.PerHop(
+        "tsubasa-plugin",
+        config = { hop, _, _ -> bean.buildTsubasaConfig(hop.localPort, hop.target) },
+        launch = { pluginPath, config, writeCacheFile, _ ->
+            val configFile = writeCacheFile("tsubasa", "toml", config)
+            ExternalCoreLaunch(listOf(pluginPath, "-config", configFile.absolutePath))
         },
     )
 

@@ -137,6 +137,7 @@
                 <data android:scheme="hy2" />
                 <data android:scheme="tuic" />
                 <data android:scheme="anytls" />
+                <data android:scheme="tsubasa" />
 
             </intent-filter>
 
@@ -165,6 +166,8 @@
             android:name="io.nekohasekai.sagernet.ui.profile.TrojanGoSettingsActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.MieruSettingsActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.TsubasaSettingsActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.NaiveSettingsActivity" />
         <activity

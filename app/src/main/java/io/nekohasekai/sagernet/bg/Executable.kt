@@ -16,7 +16,7 @@ import java.io.IOException
 object Executable {
     private val EXECUTABLES = setOf(
         "libtrojan.so", "libtrojan-go.so", "libnaive.so", "libtuic.so", "libhysteria.so",
-        "libxray.so", "libmieru.so"
+        "libxray.so", "libmieru.so", "libtsubasa.so"
     )
 
     internal fun childExecutable(process: File, servicePid: Int): File? {

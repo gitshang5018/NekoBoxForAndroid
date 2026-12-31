@@ -17,6 +17,7 @@ fun settingActivityOf(type: Int): Class<out Activity> = when (type) {
     ProxyEntity.TYPE_TROJAN -> TrojanSettingsActivity::class.java
     ProxyEntity.TYPE_TROJAN_GO -> TrojanGoSettingsActivity::class.java
     ProxyEntity.TYPE_MIERU -> MieruSettingsActivity::class.java
+    ProxyEntity.TYPE_TSUBASA -> TsubasaSettingsActivity::class.java
     ProxyEntity.TYPE_NAIVE -> NaiveSettingsActivity::class.java
     ProxyEntity.TYPE_HYSTERIA -> HysteriaSettingsActivity::class.java
     ProxyEntity.TYPE_SSH -> SSHSettingsActivity::class.java

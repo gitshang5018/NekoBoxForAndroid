@@ -79,6 +79,7 @@ object PluginManager {
         return when (pluginId) {
             "hysteria-plugin" -> soIfExist("libhysteria.so")
             "xray-plugin" -> soIfExist("libxray.so")
+            "tsubasa-plugin" -> soIfExist("libtsubasa.so")
             else -> null
         }
     }

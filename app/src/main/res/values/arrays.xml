@@ -353,6 +353,24 @@
         <item>UDP</item>
     </string-array>
 
+    <string-array name="tsubasa_transport" translatable="false">
+        <item>udp</item>
+        <item>faketcp-auto</item>
+        <item>faketcp</item>
+    </string-array>
+
+    <string-array name="tsubasa_obfs" translatable="false">
+        <item></item>
+        <item>none</item>
+        <item>tls</item>
+    </string-array>
+
+    <string-array name="tsubasa_look" translatable="false">
+        <item></item>
+        <item>quic</item>
+        <item>tls</item>
+    </string-array>
+
     <string-array name="naive_proto_entry">
         <item>HTTPS</item>
         <item>QUIC</item>

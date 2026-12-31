@@ -11,6 +11,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_NEKO
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
 import io.nekohasekai.sagernet.fmt.kryo.KryoSamples
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
+import io.nekohasekai.sagernet.fmt.tsubasa.TsubasaBean
 import io.nekohasekai.sagernet.fmt.ssh.SSHBean
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.golden.GoldenAddressCorpus
@@ -80,6 +81,7 @@ class ProtocolContractTest {
         ProxyEntity.TYPE_TROJAN to Expect(true, Share.DEDICATED, true, singBox = true, external = true),
         ProxyEntity.TYPE_TROJAN_GO to Expect(true, Share.DEDICATED, true, singBox = false, external = true),
         ProxyEntity.TYPE_MIERU to Expect(true, Share.UNIVERSAL, false, singBox = false, external = true),
+        ProxyEntity.TYPE_TSUBASA to Expect(true, Share.DEDICATED, true, singBox = false, external = true),
         ProxyEntity.TYPE_NAIVE to Expect(true, Share.DEDICATED, true, singBox = false, external = true),
         ProxyEntity.TYPE_HYSTERIA to Expect(true, Share.DEDICATED, true, singBox = true, external = true),
         ProxyEntity.TYPE_SSH to Expect(true, Share.UNIVERSAL, false, singBox = true, external = false),
@@ -127,6 +129,11 @@ class ProtocolContractTest {
             TYPE_MIERU -> MieruBean().apply {
                 name = "mieru-node"; serverAddress = "mieru.example.com"; serverPort = 2999
                 protocol = "TCP"; username = "user"; password = "pass-word"; mtu = 1400
+            }
+
+            ProxyEntity.TYPE_TSUBASA -> TsubasaBean().apply {
+                name = "tsubasa-node"; serverAddress = "tsubasa.example.com"; serverPort = 15300
+                password = "pass-word"; transport = "udp"; obfs = "tls"
             }
 
             ProxyEntity.TYPE_SSH -> SSHBean().apply {

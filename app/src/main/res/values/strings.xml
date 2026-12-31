@@ -257,6 +257,7 @@
     <string name="action_trojan" translatable="false">Trojan</string>
     <string name="action_trojan_go" translatable="false">Trojan Go</string>
     <string name="action_mieru" translatable="false">Mieru</string>
+    <string name="action_tsubasa" translatable="false">Tsubasa</string>
     <string name="action_naive" translatable="false">Naïve</string>
     <string name="action_anytls" translatable="false">AnyTLS</string>
     <string name="action_hysteria" translatable="false">Hysteria</string>
@@ -413,6 +414,14 @@
     <string name="hysteria_stream_receive_window">QUIC Stream Receive Window</string>
     <string name="hysteria_connection_receive_window">QUIC Connection Receive Window</string>
     <string name="hysteria_disable_mtu_discovery">Disable Path MTU Discovery</string>
+    <string name="tsubasa_obfs" translatable="false">Obfs</string>
+    <string name="tsubasa_look" translatable="false">Look</string>
+    <string name="tsubasa_sni" translatable="false">SNI</string>
+    <string name="tsubasa_via" translatable="false">Via</string>
+    <string name="tsubasa_ip" translatable="false">Tunnel IP</string>
+    <string name="tsubasa_also" translatable="false">Also</string>
+    <string name="tsubasa_ports" translatable="false">Ports</string>
+    <string name="tsubasa_hello" translatable="false">Hello</string>
     <string name="group_order">Order</string>
     <string name="group_order_origin">Origin</string>
     <string name="group_order_by_name">By Name</string>

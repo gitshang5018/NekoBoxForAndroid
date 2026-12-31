@@ -13,6 +13,7 @@ import io.nekohasekai.sagernet.fmt.filterValidEndpoint
 import io.nekohasekai.sagernet.fmt.shadowsocks.parseShadowsocks
 import io.nekohasekai.sagernet.fmt.socks.parseSOCKS
 import io.nekohasekai.sagernet.fmt.trojan.parseTrojan
+import io.nekohasekai.sagernet.fmt.tsubasa.parseTsubasa
 import io.nekohasekai.sagernet.fmt.tuic.parseTuic
 import io.nekohasekai.sagernet.fmt.trojan_go.parseTrojanGo
 import io.nekohasekai.sagernet.fmt.v2ray.UnsupportedTransportException
@@ -108,6 +109,7 @@ internal fun profileLinkParsers(globalAllowInsecure: () -> Boolean): Map<String,
     "hy2" to ::parseHysteria2,
     "tuic" to ::parseTuic,
     "anytls" to ::parseAnytls,
+    "tsubasa" to ::parseTsubasa,
 )
 
 // globalAllowInsecure：全局「允许不安全」，只在遇到 K1 之前生成的通用链接时读一次（标注见 parseUniversal）

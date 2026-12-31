@@ -28,7 +28,7 @@
 
 ## 代理协议与订阅
 
-支持 SOCKS（4/4a/5）、HTTP(S)、SSH、Shadowsocks、VMess、VLESS、Trojan、AnyTLS、ShadowTLS、TUIC、Hysteria 1/2 和 WireGuard。
+支持 SOCKS（4/4a/5）、HTTP(S)、SSH、Shadowsocks、VMess、VLESS、Trojan、AnyTLS、ShadowTLS、TUIC、Hysteria 1/2 和 WireGuard、Tsubasa（tsubasa:// 分享链接）。
 
 Trojan-Go、NaïveProxy、Mieru 分别需要安装 `trojan-go-plugin`、`naive-plugin`、`mieru-plugin`；Hysteria 1 的 faketcp / wechat-video 模式也需要外部插件。
 
@@ -40,6 +40,7 @@ Trojan-Go、NaïveProxy、Mieru 分别需要安装 `trojan-go-plugin`、`naive-p
 | --- | --- | --- |
 | [sing-box](https://github.com/SagerNet/sing-box) | v1.14.8（本仓库补丁 1.14.8-neko-1），uTLS v1.9.0-alpha.1 | 承载多数协议及全部 AnyTLS 节点 |
 | [Xray-core](https://github.com/XTLS/Xray-core) | v26.11.9 | XHTTP 必需；优先承载带 REALITY 或 mldsa65Verify 的 VMess / VLESS / Trojan，并支持 Xray 特有参数 |
+| [yamabiko](https://github.com/AFK-in-RL/yamabiko)（tsubasa 客户端核心） | v314.03 | 承载 Tsubasa 节点；PolyForm Noncommercial 1.0.0，**仅限非商用**，见 `third_party/tsubasa/` |
 
 VMess / VLESS / Trojan 可手动指定核心；若所选核心不支持节点设置，会列出冲突字段，不自动回落到其他核心。
 

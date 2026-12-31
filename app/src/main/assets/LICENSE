@@ -17,3 +17,9 @@ See the GNU General Public License for more details.
 You should have received a copy of the
 GNU General Public License along with this program.
 If not, see <http://www.gnu.org/licenses/>.
+The bundled tsubasa/yamabiko core (libtsubasa.so, by AFK-in-RL,
+https://github.com/AFK-in-RL/yamabiko) is licensed under the PolyForm
+Noncommercial License 1.0.0 and may be used for noncommercial purposes
+only. Required Notice: Copyright 2026 AFK-in-RL
+(https://github.com/AFK-in-RL). Full license text:
+https://polyformproject.org/licenses/noncommercial/1.0.0

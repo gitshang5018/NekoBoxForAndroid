@@ -59,6 +59,15 @@ object EditorCache {
     var serverPrivateKey by profileCacheStore.string(Key.SERVER_PRIVATE_KEY)
     var serverInsecureConcurrency by profileCacheStore.stringToInt(Key.SERVER_INSECURE_CONCURRENCY)
 
+    // Tsubasa 编辑器专有字段，键名用字面量（同 serverPorts）
+    var tsubasaObfs by profileCacheStore.string("tsubasaObfs")
+    var tsubasaLook by profileCacheStore.string("tsubasaLook")
+    var tsubasaHello by profileCacheStore.string("tsubasaHello")
+    var tsubasaVia by profileCacheStore.string("tsubasaVia")
+    var tsubasaIp by profileCacheStore.string("tsubasaIp")
+    var tsubasaAlso by profileCacheStore.string("tsubasaAlso")
+    var tsubasaPorts by profileCacheStore.string("tsubasaPorts")
+
     var serverUDPRelayMode by profileCacheStore.string(Key.SERVER_UDP_RELAY_MODE)
     var serverCongestionController by profileCacheStore.string(Key.SERVER_CONGESTION_CONTROLLER)
     var serverDisableSNI by profileCacheStore.boolean(Key.SERVER_DISABLE_SNI)

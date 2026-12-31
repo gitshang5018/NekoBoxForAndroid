@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
 
 @Database(
     entities = [ProxyGroup::class, ProxyEntity::class, RuleEntity::class, DataGeneration::class],
-    version = 14,
+    version = 15,
     autoMigrations = [
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
@@ -152,6 +152,13 @@ abstract class SagerDatabase : RoomDatabase() {
             }
         }
 
+        // proxy_entities 新增了可空的 tsubasaBean
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `proxy_entities` ADD COLUMN `tsubasaBean` BLOB")
+            }
+        }
+
         // 旧错误无法用当前节点配置完整脱敏。只清错误与失败状态，保留成功延迟和流量。
         private val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -178,7 +185,7 @@ abstract class SagerDatabase : RoomDatabase() {
         val instance by lazy {
             SagerNet.application.getDatabasePath(Key.DB_PROFILE).parentFile?.mkdirs()
             Room.databaseBuilder(SagerNet.application, SagerDatabase::class.java, Key.DB_PROFILE)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_8_9, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_13_14)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_8_9, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_13_14, MIGRATION_14_15)
                 .setJournalMode(JournalMode.TRUNCATE)
                 .enableMultiInstanceInvalidation()
                 // 不用 destructive fallback：缺迁移时它会静默丢掉所有配置、分组和规则——

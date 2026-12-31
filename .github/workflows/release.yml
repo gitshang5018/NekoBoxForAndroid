@@ -60,6 +60,10 @@ jobs:
         with:
           path: ~/.gradle
           key: gradle-oss-${{ hashFiles('**/*.gradle.kts') }}
+      - name: Install Golang (yamabiko core)
+        uses: actions/setup-go@v5
+        with:
+          go-version: ^1.27
       - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -133,6 +137,10 @@ jobs:
       - name: Checkout Library
         run: |
           git submodule update --init 'app/*'
+      - name: Install Golang (yamabiko core)
+        uses: actions/setup-go@v5
+        with:
+          go-version: ^1.27
       - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

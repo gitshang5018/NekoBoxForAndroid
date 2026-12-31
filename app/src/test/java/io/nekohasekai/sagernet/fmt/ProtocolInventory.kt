@@ -15,6 +15,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_SS
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_SSH
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TROJAN
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TROJAN_GO
+import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TSUBASA
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_TUIC
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_VMESS
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_WG
@@ -28,6 +29,7 @@ import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
 import io.nekohasekai.sagernet.fmt.ssh.SSHBean
 import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
+import io.nekohasekai.sagernet.fmt.tsubasa.TsubasaBean
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
@@ -57,6 +59,7 @@ object ProtocolInventory {
         Proto("Trojan", TYPE_TROJAN, TrojanBean::class.java),
         Proto("Trojan-Go", TYPE_TROJAN_GO, TrojanGoBean::class.java),
         Proto("Mieru", TYPE_MIERU, MieruBean::class.java),
+        Proto("Tsubasa", TYPE_TSUBASA, TsubasaBean::class.java),
         Proto("Naive", TYPE_NAIVE, NaiveBean::class.java),
         Proto("Hysteria", TYPE_HYSTERIA, HysteriaBean::class.java),
         Proto("SSH", TYPE_SSH, SSHBean::class.java),
