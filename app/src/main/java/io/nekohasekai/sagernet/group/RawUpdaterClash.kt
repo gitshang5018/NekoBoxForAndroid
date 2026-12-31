@@ -330,7 +330,7 @@ private fun parseClashProxy(type: String, proxy: Map<String, Any?>): AbstractBea
     "hysteria" -> parseClashHysteria(proxy, 1)
     "hysteria2", "hy2" -> parseClashHysteria(proxy, 2)
     "tuic" -> parseClashTuic(proxy)
-    "wireguard" -> parseClashWireGuard(proxy)
+    "wireguard", "wg", "WireGuard", "WG" -> parseClashWireGuard(proxy)
     else -> null
 }
 
@@ -985,8 +985,14 @@ private fun clashWireGuardReserved(value: Any?): String? {
     }
     if (value !is String) return null
     // 保留旧导入器接受的十进制写法。mihomo 的字符串按标准 Base64 解码，可含 CR / LF。
-    if (',' in value || '\n' in value) genReservedList(value)?.let { return it.joinToString(",") }
-    val encoded = value.replace("\r", "").replace("\n", "")
+    // 面板还会写成 "1 2 3" / "1;2;3" / "[1, 2, 3]"，统一成分隔符再交给 genReservedList
+    if (value.any { it in ",;\n " }) {
+        val normalized = value.replace(';', ',').replace(Regex("\\s*,\\s*"), ",")
+            .replace(Regex("\\s+"), ",").trim(',')
+        genReservedList(normalized)?.let { return it.joinToString(",") }
+        // 没对上十进制写法就继续按 Base64 解（带换行的 Base64 也会走到这里）
+    }
+    val encoded = value.replace("\r", "").replace("\n", "").replace(" ", "")
     if (encoded.isEmpty()) return ""
     if (encoded.length != 4 || '=' in encoded) return null
     return try {
@@ -996,7 +1002,25 @@ private fun clashWireGuardReserved(value: Any?): String? {
     }
 }
 
-private fun parseClashWireGuard(proxy: Map<String, Any?>): WireGuardBean {
+private fun parseClashWireGuard(rawProxy: Map<String, Any?>): WireGuardBean {
+    // WARP 面板生成的订阅把对端写在 peers: 列表里，顶层没有 server/port/public-key/reserved，
+    // 只读顶层会整批报缺 server（2026-12-31 真机 151 项里 64 项解析失败即此）。把第一个 peer 的
+    // 字段并到顶层缺失处（顶层写了的优先，与 mihomo 先读顶层再读 peers 的结果一致）；bean 只有
+    // 一个对端，多 peer 时其余对端由字段记录报告为有损。peers 写成单个对象时同样接受
+    val proxy = LinkedHashMap(rawProxy)
+    val peersValue = rawProxy.mihomoEntry("peers")?.value
+    val peer = when (peersValue) {
+        is List<*> -> peersValue.firstOrNull() as? Map<*, *>
+        is Map<*, *> -> peersValue
+        else -> null
+    }
+    peer?.forEach { (key, value) ->
+        if (key is String && value != null && proxy.mihomoEntry(key) == null) proxy[key] = value
+    }
+    // preshared-key 是面板的常见拼法，mihomo 的键是 pre-shared-key
+    if (proxy.mihomoEntry("pre-shared-key") == null) {
+        proxy.mihomoEntry("preshared-key")?.value?.let { proxy["pre-shared-key"] = it }
+    }
     // 不做 applyDefaultValues：serverPort 填了默认值后，缺 port 的节点会
     // 瞒过 requireValidEndpoint；归一化统一由调用处尾部完成
     val bean = WireGuardBean()
@@ -1012,6 +1036,28 @@ private fun parseClashWireGuard(proxy: Map<String, Any?>): WireGuardBean {
                 value.toString().toIntOrNull() ?: 0
 
             // remote-dns-resolve、amnezia-wg-option 不支持，由字段记录报告
+        }
+    }
+    // 面板还会把端点写成 endpoint: host:port，或 server 自带 :port 且不写 port 字段
+    if (bean.serverAddress.isNullOrBlank()) {
+        proxy.mihomoEntry("endpoint")?.value?.toString()?.takeIf { it.isNotBlank() }?.let { endpoint ->
+            val hostPort = endpoint.removePrefix("[").split("]:", limit = 2)
+            if (hostPort.size == 2) {
+                bean.serverAddress = hostPort[0]
+                if (bean.serverPort == null) bean.serverPort = hostPort[1].toIntOrNull()
+            } else {
+                val parts = endpoint.split(":", limit = 2)
+                bean.serverAddress = parts[0]
+                if (parts.size == 2 && bean.serverPort == null) bean.serverPort = parts[1].toIntOrNull()
+            }
+        }
+    }
+    val server = bean.serverAddress
+    if (bean.serverPort == null && server != null && server.count { it == ':' } == 1) {
+        val parts = server.split(":", limit = 2)
+        parts[1].toIntOrNull()?.let { port ->
+            bean.serverAddress = parts[0]
+            bean.serverPort = port
         }
     }
     bean.privateKey = proxy.mihomoEntry("private-key")?.value?.toString()
@@ -1037,10 +1083,16 @@ private fun parseClashWireGuard(proxy: Map<String, Any?>): WireGuardBean {
         bean.peerAllowedIps = raw
     }
     // mihomo 的 WireGuardOption.Prefixes 总是先取 ip，再取 ipv6，按键给裸地址补前缀。
-    bean.localAddress = listOf("ip", "ipv6").mapNotNull { key ->
-        val address = proxy.mihomoEntry(key)?.value?.toString()?.takeIf { it.isNotBlank() }
-            ?: return@mapNotNull null
-        if ('/' in address) address else address + if (key == "ip") "/32" else "/128"
+    // 面板还会把 ip 写成列表或逗号串，逐个拆开同样补前缀
+    bean.localAddress = listOf("ip", "ipv6").flatMap { key ->
+        val value = proxy.mihomoEntry(key)?.value ?: return@flatMap emptyList()
+        val addresses = when (value) {
+            is List<*> -> value.mapNotNull { it?.toString()?.takeIf { text -> text.isNotBlank() } }
+            else -> value.toString().split(',').map { it.trim() }.filter { it.isNotBlank() }
+        }
+        addresses.map { address ->
+            if ('/' in address) address else address + if (key == "ip") "/32" else "/128"
+        }
     }.joinToString("\n")
     return bean
 }

@@ -413,7 +413,7 @@ private val TUIC_KEYS = BASIC_KEYS + CERT_KEYS + ECH_KEYS + setOf(
 private val WIREGUARD_KEYS = BASIC_KEYS + setOf(
     "ip", "ipv6", "private-key", "workers", "mtu", "udp", "persistent-keepalive", "ip-stack", "amnezia-wg-option",
     "peers", "remote-dns-resolve", "dns", "refresh-server-ip-interval", "public-key", "pre-shared-key", "reserved",
-    "allowed-ips",
+    "allowed-ips", "endpoint", "preshared-key", "dialer-proxy",
 )
 
 // ---------- 按类型分类 ----------
@@ -1008,6 +1008,13 @@ private fun ClashFields.tuic(bean: TuicBean): Pair<Set<String>, ClashInactive> {
 
 private fun ClashFields.wireGuard(): Pair<Set<String>, ClashInactive> {
     kept("server"); kept("port")
+    // peers 的第一个对端并到顶层导入（parseClashWireGuard），多于一个对端时其余对端丢弃
+    mihomoPath("peers")?.let { path ->
+        val peers = valueAt(path)
+        val count = if (peers is List<*>) peers.size else 1
+        if (count <= 1) recordAt(path, ClashFieldResult.CONVERTED, EQUIVALENT_VALUE)
+        else recordAt(path, ClashFieldResult.IGNORED, NOT_SUPPORTED)
+    }
     for (key in listOf("private-key", "public-key", "pre-shared-key")) recordAt(mihomoPath(key), ClashFieldResult.KEPT)
     mihomoPath("allowed-ips")?.let { path ->
         if (valueAt(path) is List<*>) recordAt(path, ClashFieldResult.CONVERTED, LIST_JOINED)

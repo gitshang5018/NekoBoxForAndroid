@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
 import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
 import io.nekohasekai.sagernet.fmt.v2ray.parseV2RayNJson
+import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.fmt.v2ray.toV2rayNJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -228,6 +229,58 @@ class ClashParseTest {
         val upgrade = "ws-opts: {v2ray-http-upgrade: true, path: /up}"
         assertEquals("httpupgrade", v2rayType("network: ws", upgrade))
         assertEquals("httpupgrade", v2rayType(upgrade, "network: ws"))
+    }
+
+    // 2026-12-31 真机：WARP 面板订阅 151 项 0 导入（87 类型不支持 + 64 解析失败）。
+    // 64 项是 peers 嵌套写法，顶层没有 server/port；87 项是核心不支持的 masque，保持不支持
+    @Test
+    fun `Clash WireGuard peers 嵌套写法导入对端字段`() {
+        val result = parse(
+            """proxies:
+            |  - name: WARP
+            |    type: wireguard
+            |    ip: 172.16.0.2
+            |    ipv6: 2606:4700:110::2/128
+            |    private-key: pk-placeholder
+            |    mtu: 1280
+            |    udp: true
+            |    peers:
+            |      - server: 162.159.192.1
+            |        port: 2408
+            |        public-key: pub-placeholder
+            |        reserved: [12, 34, 56]
+            |        allowed-ips: [0.0.0.0/0, "::/0"]
+            |  - {name: M, type: masque, server: 162.159.198.1, port: 443}
+            |""".trimMargin()
+        )
+        val bean = result.beans.single() as WireGuardBean
+        assertEquals("162.159.192.1", bean.serverAddress)
+        assertEquals(2408, bean.serverPort)
+        assertEquals("pub-placeholder", bean.peerPublicKey)
+        assertEquals("12,34,56", bean.reserved)
+        assertEquals("0.0.0.0/0,::/0", bean.peerAllowedIps)
+        assertEquals("172.16.0.2/32\n2606:4700:110::2/128", bean.localAddress)
+        assertTrue(result.nodes[1] is ClashNodeResult.UnknownType)
+    }
+
+    @Test
+    fun `Clash WireGuard 面板变体 reserved 与端点写法`() {
+        fun wg(extra: String): WireGuardBean = parse(
+            "proxies: [{name: w, type: wg, private-key: pk-placeholder, public-key: pub-placeholder, $extra}]"
+        ).beans.single() as WireGuardBean
+        // reserved 字符串变体
+        assertEquals("1,2,3", wg("server: 192.0.2.1, port: 2408, reserved: '1 2 3'").reserved)
+        assertEquals("1,2,3", wg("server: 192.0.2.1, port: 2408, reserved: '1;2;3'").reserved)
+        assertEquals("1,2,3", wg("server: 192.0.2.1, port: 2408, reserved: '[1, 2, 3]'").reserved)
+        // endpoint 与 server 自带端口
+        assertEquals(2408, wg("endpoint: 192.0.2.1:2408").serverPort)
+        val inline = wg("server: 192.0.2.1:2408")
+        assertEquals("192.0.2.1", inline.serverAddress)
+        assertEquals(2408, inline.serverPort)
+        // preshared-key 拼法与 ip 列表
+        val bean = wg("server: 192.0.2.1, port: 2408, preshared-key: psk-placeholder, ip: [172.16.0.2, 172.16.0.3/32]")
+        assertEquals("psk-placeholder", bean.peerPreSharedKey)
+        assertEquals("172.16.0.2/32\n172.16.0.3/32", bean.localAddress)
     }
 
     @Test
