@@ -17,7 +17,9 @@ val Throwable.userMessage: String
     get() = when (this) {
         is ClashImportException -> app.getString(
             R.string.clash_import_none, summary.total, summary.unknownType, summary.failed
-        )
+        ) + if (summary.unknownTypes.isEmpty()) "" else summary.unknownTypes.entries
+            .sortedByDescending { it.value }
+            .joinToString(", ", prefix = " (", postfix = ")") { "${it.key}: ${it.value}" }
 
         is InvalidXhttpExtraException -> {
             val reason = app.getString(reason.textRes)
