@@ -660,13 +660,17 @@ fun externalCore(bean: AbstractBean): ExternalCore? = when (bean) {
     )
 
     // yamabiko 核心（AFK-in-RL/tsubasa 客户端，PolyForm Noncommercial 非商用）内置 sidecar：
-    // 每节点一个进程，socks-listen 入站，sing-box 经映射入站转发服务器流量防回环
+    // 每节点一个进程，socks-listen 入站，sing-box 经映射入站转发服务器流量防回环。
+    // socks 模式只认 legacy 配置（nodes 链接列表会被核心拒绝），密码经环境变量传
     is TsubasaBean -> ExternalCore.PerHop(
         "tsubasa-plugin",
         config = { hop, _, _ -> bean.buildTsubasaConfig(hop.localPort, hop.target) },
         launch = { pluginPath, config, writeCacheFile, _ ->
             val configFile = writeCacheFile("tsubasa", "toml", config)
-            ExternalCoreLaunch(listOf(pluginPath, "-config", configFile.absolutePath))
+            ExternalCoreLaunch(
+                listOf(pluginPath, "-config", configFile.absolutePath),
+                mapOf("TSUBASA_PASSWORD" to bean.password),
+            )
         },
     )
 
