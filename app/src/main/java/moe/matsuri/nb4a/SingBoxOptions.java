@@ -3903,6 +3903,113 @@ public class SingBoxOptions {
 
     }
 
+    // fork 内核原生 XHTTP 传输 (sing-box-aero transport/v2rayxhttp)，字段与 option/v2ray_xhttp.go 对齐
+    public static class V2RayTransportOptions_XHTTPOptions extends V2RayTransportOptions {
+
+        public String host;
+
+        public String path;
+
+        public String mode;
+
+        public Map<String, String> headers;
+
+        // RANGE 字段接受 "min-max"、单数、[min,max] 三种写法，extra 里原样透传
+        public Object x_padding_bytes;
+
+        public Boolean x_padding_obfs_mode;
+
+        public String x_padding_key;
+
+        public String x_padding_header;
+
+        public String x_padding_placement;
+
+        public String x_padding_method;
+
+        public String uplink_http_method;
+
+        public String session_placement;
+
+        public String session_key;
+
+        public String session_table;
+
+        public Object session_length;
+
+        public String seq_placement;
+
+        public String seq_key;
+
+        public String uplink_data_placement;
+
+        public String uplink_data_key;
+
+        public Object uplink_chunk_size;
+
+        public Boolean no_grpc_header;
+
+        public Boolean no_sse_header;
+
+        public Object sc_max_each_post_bytes;
+
+        public Object sc_min_posts_interval_ms;
+
+        public Integer sc_max_buffered_posts;
+
+        public Object sc_stream_up_server_secs;
+
+        public Integer server_max_header_bytes;
+
+        public V2RayXHTTPXmuxOptions xmux;
+
+    }
+
+    public static class V2RayXHTTPXmuxOptions extends SingBoxOption {
+
+        public Object max_concurrency;
+
+        public Object max_connections;
+
+        public Object c_max_reuse_times;
+
+        public Object h_max_request_times;
+
+        public Object h_max_reusable_secs;
+
+        public Integer h_keep_alive_period;
+
+    }
+
+    // fork 内核原生 tsubasa outbound (with_tsubasa)，字段与 option/tsubasa.go 对齐
+    public static class Outbound_TsubasaOptions extends Outbound {
+
+        public String server;
+
+        public Integer server_port;
+
+        public String password;
+
+        public String transport;
+
+        public String obfs;
+
+        public String look;
+
+        public String sni;
+
+        public String hello;
+
+        public String ip;
+
+        public List<String> also;
+
+        public List<Integer> ports;
+
+        public String via;
+
+    }
+
     // 以下 AnyTLS 字段参考 husi。
 
     public static class Outbound_AnyTLSOptions extends Outbound {

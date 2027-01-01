@@ -107,7 +107,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity.Companion.CORE_XRAY
 
 // 能替节点拨号的核心。value 与 ProxyEntity.CORE_* 相同；version 是这张表核实时的版本
 enum class DialCore(val value: Int, val displayName: String, val version: String) {
-    SING_BOX(CORE_SING_BOX, "sing-box", "1.14.8"),
+    SING_BOX(CORE_SING_BOX, "sing-box", "1.14.13-aero-1"),
     XRAY(CORE_XRAY, "Xray", "v26.11.9");
 
     companion object {

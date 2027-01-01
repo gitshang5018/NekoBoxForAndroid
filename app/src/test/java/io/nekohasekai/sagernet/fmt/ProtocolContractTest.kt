@@ -81,7 +81,7 @@ class ProtocolContractTest {
         ProxyEntity.TYPE_TROJAN to Expect(true, Share.DEDICATED, true, singBox = true, external = true),
         ProxyEntity.TYPE_TROJAN_GO to Expect(true, Share.DEDICATED, true, singBox = false, external = true),
         ProxyEntity.TYPE_MIERU to Expect(true, Share.UNIVERSAL, false, singBox = false, external = true),
-        ProxyEntity.TYPE_TSUBASA to Expect(true, Share.DEDICATED, true, singBox = false, external = true),
+        ProxyEntity.TYPE_TSUBASA to Expect(true, Share.DEDICATED, true, singBox = true, external = false),
         ProxyEntity.TYPE_NAIVE to Expect(true, Share.DEDICATED, true, singBox = false, external = true),
         ProxyEntity.TYPE_HYSTERIA to Expect(true, Share.DEDICATED, true, singBox = true, external = true),
         ProxyEntity.TYPE_SSH to Expect(true, Share.UNIVERSAL, false, singBox = true, external = false),

@@ -33,7 +33,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/setup-go@v5
         with:
-          go-version: ^1.25
+          go-version: '1.27.5'
       - name: Native Build
         if: steps.cache.outputs.cache-hit != 'true'
         run: ./run lib core
@@ -60,7 +60,7 @@ jobs:
         with:
           path: ~/.gradle
           key: gradle-oss-${{ hashFiles('**/*.gradle.kts') }}
-      - name: Install Golang (yamabiko core)
+      - name: Install Golang (plugin cores)
         uses: actions/setup-go@v5
         with:
           go-version: ^1.27
@@ -137,7 +137,7 @@ jobs:
       - name: Checkout Library
         run: |
           git submodule update --init 'app/*'
-      - name: Install Golang (yamabiko core)
+      - name: Install Golang (plugin cores)
         uses: actions/setup-go@v5
         with:
           go-version: ^1.27

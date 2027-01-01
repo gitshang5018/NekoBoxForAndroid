@@ -447,7 +447,7 @@ class CoreSelectionTest {
         assertEquals("kcp", rejected.conflicts.first().value)
     }
 
-    // ---- XHTTP：只有 Xray 能跑
+    // ---- XHTTP：fork 内核原生，自动选核落 sing-box
 
     private fun StandardV2RayBean.xhttp() {
         type = "xhttp"
@@ -455,29 +455,26 @@ class CoreSelectionTest {
     }
 
     @Test
-    fun `xhttp 自动选核落到 Xray，手动 sing-box 被拒`() {
-        assertSelected(XRAY, decide(vless { xhttp() }))
-        assertSelected(XRAY, decide(vmess { xhttp() }))
-        assertSelected(XRAY, decide(trojan { xhttp() }))
+    fun `xhttp 自动选核落到 sing-box，手动两核都行`() {
+        assertSelected(SING_BOX, decide(vless { xhttp() }))
+        assertSelected(SING_BOX, decide(vmess { xhttp() }))
+        assertSelected(SING_BOX, decide(trojan { xhttp() }))
         assertSelected(XRAY, decide(vless { xhttp() }, CORE_XRAY))
         // 旧名 splithttp 在 initializeDefaultValues 里归一，没归一的也按 xhttp 判
-        assertSelected(XRAY, decide(vless { xhttp(); type = "splithttp" }))
+        assertSelected(SING_BOX, decide(vless { xhttp(); type = "splithttp" }))
         for (node in listOf(vless { xhttp() }, vmess { xhttp() }, trojan { xhttp() })) {
-            val rejected = assertRejected(decide(node, CORE_SING_BOX), CoreConflict.SING_BOX_TRANSPORT_XHTTP)
-            assertEquals(setOf(ProfileField.TRANSPORT), rejected.fields)
-            assertEquals(true, rejected.manual)
+            assertSelected(SING_BOX, decide(node, CORE_SING_BOX))
         }
         // 已移除的 core=3 按未知核心拒绝
         assertRejected(decide(vless { xhttp() }, CORE_MIHOMO), CoreConflict.CORE_VALUE_UNKNOWN)
     }
 
     @Test
-    fun `xhttp 配 REALITY 在 Xray 上可用，ws 与 httpupgrade 仍不行`() {
-        assertSelected(XRAY, decide(vless { reality(); xhttp() }))
+    fun `xhttp 配 REALITY 两核可用且自动落 sing-box，ws 与 httpupgrade 仍不行`() {
+        assertSelected(SING_BOX, decide(vless { reality(); xhttp() }))
         assertSelected(XRAY, decide(vless { reality(); xhttp() }, CORE_XRAY))
         assertRejected(decide(vless { reality(); type = "ws" }, CORE_XRAY), XRAY_REALITY_TRANSPORT)
-        // REALITY 对 xhttp 的要求不会因为 sing-box 一侧的冲突被带偏
-        assertRejected(decide(vless { reality(); xhttp() }, CORE_SING_BOX), CoreConflict.SING_BOX_TRANSPORT_XHTTP)
+        assertSelected(SING_BOX, decide(vless { reality(); xhttp() }, CORE_SING_BOX))
     }
 
     @Test
@@ -490,9 +487,9 @@ class CoreSelectionTest {
             val auto = decide(node)
             assertEquals(listOf(SING_BOX, XRAY), (auto as CoreDecision.Rejected).byCore().keys.toList())
             val expected = if (flow.endsWith("-udp443")) {
-                arrayOf(CoreConflict.SING_BOX_TRANSPORT_XHTTP, SING_BOX_VLESS_FLOW, CoreConflict.XRAY_XHTTP_VISION)
+                arrayOf(SING_BOX_VLESS_FLOW, CoreConflict.XRAY_XHTTP_VISION)
             } else {
-                arrayOf(CoreConflict.SING_BOX_TRANSPORT_XHTTP, CoreConflict.XRAY_XHTTP_VISION)
+                arrayOf(CoreConflict.SING_BOX_VISION_TRANSPORT, CoreConflict.XRAY_XHTTP_VISION)
             }
             assertRejected(auto, *expected)
         }

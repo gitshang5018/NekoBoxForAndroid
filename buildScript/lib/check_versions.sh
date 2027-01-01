@@ -11,8 +11,8 @@
 #      Go 版本；它的主次版本必须等于 libcore/go.mod 的 go 指令
 #   d. compileSdk / buildToolsVersion in buildSrc Helpers.kt must match the SDK
 #      platform / build-tools installed in build-apk.yml
-#   e. libcore/sing-box/ 必须等于上游 tag + libcore/patches/ 里的补丁：
-#      克隆上游 tag、应用补丁后与 vendored 树 diff 对比
+#   e. libcore/sing-box/ 必须等于 sing-box-aero fork aero 分支钉住 commit：
+#      克隆 fork 后与 vendored 树 diff 对比
 #   f. AGENTS.md 里写的 Gradle 版本必须等于 gradle-wrapper.properties 的版本；
 #      AGENTS.md 被 .gitignore、CI 里不存在，文件不存在时跳过（不报错）
 #   g. gradle/wrapper/gradle-wrapper.jar 的 sha256 必须等于固定的官方值
@@ -122,31 +122,19 @@ if [ -z "$CSDK_HELPERS" ] || [ "$CSDK_HELPERS" != "$CSDK_CI" ]; then
   fail "compileSdk: Helpers.kt has ${CSDK_HELPERS:-none} but $APK_YML has android-${CSDK_CI:-none}"
 fi
 
-#### e. sing-box vendored tree == upstream tag + patch artifact
+#### e. sing-box vendored tree == sing-box-aero fork aero 分支
 
-# 校验 vendored sing-box 与可重放补丁一致：克隆上游 tag、应用补丁后 diff 对比。
-# vendored 树每次改动都必须重新生成补丁（命令见 libcore/sing-box/NEKO.md）。
-# 顶层 clients/ 是上游的 git submodule 占位，vendored 树不携带，克隆后直接删掉；
-# 不用 --exclude=clients，它按名字匹配，会把 docs/clients/ 一起排除出对比。
-# NEKO.md 是补丁集之外的管理文档，不参与生成与对比。tag 可以被移动，克隆后
-# 核对它仍指向记录的 commit
-BOX_BASE_TAG=v1.14.8
-BOX_BASE_SHA=b5576563db0e9cd475f2140d40c269e99dab0085
-BOX_PATCH=libcore/patches/sing-box-v1.14.8-neko-1.diff
-if [ ! -f "$BOX_PATCH" ]; then
-  fail "$BOX_PATCH missing; regenerate it as documented in libcore/sing-box/NEKO.md"
-else
-  git clone -q -c advice.detachedHead=false --depth 1 --branch "$BOX_BASE_TAG" https://github.com/SagerNet/sing-box "$TMP/box-base"
-  BOX_CLONED_SHA=$(git -C "$TMP/box-base" rev-parse HEAD)
-  rm -rf "$TMP/box-base/clients"
-  if [ "$BOX_CLONED_SHA" != "$BOX_BASE_SHA" ]; then
-    fail "sing-box $BOX_BASE_TAG resolves to $BOX_CLONED_SHA, expected $BOX_BASE_SHA"
-  elif ! patch -d "$TMP/box-base" -p1 -s -t < "$BOX_PATCH"; then
-    fail "$BOX_PATCH does not apply cleanly on sing-box $BOX_BASE_TAG"
-  elif ! diff -r -q --exclude=.git --exclude=NEKO.md "$TMP/box-base" libcore/sing-box > "$TMP/box.diff"; then
-    fail "sing-box $BOX_BASE_TAG + $BOX_PATCH diverges from libcore/sing-box (regenerate the patch):
-$(cat "$TMP/box.diff")"
-  fi
+# vendored sing-box 是双端共用 fork（gitshang5018/sing-box-aero 的 aero
+# 分支：上游 v1.14.13 + neko 补丁集 + XHTTP + tsubasa），与 AeroWrt 路由器
+# 内核同源。校验：克隆 fork 钉住 commit，与 vendored 树 diff 对比
+# （.github/dist 不进 vendored 树）。fork 更新后同步 vendored 树并改这里的 SHA。
+BOX_FORK_SHA=dede06f5b8863296f4b0a4f5cafa23d1a0b815fe
+# 完整 SHA 在克隆后核对前缀
+git clone -q -c advice.detachedHead=false https://github.com/gitshang5018/sing-box-aero "$TMP/box-fork"
+git -C "$TMP/box-fork" checkout -q "$BOX_FORK_SHA" 2>/dev/null || fail "sing-box-aero has no commit $BOX_FORK_SHA"
+rm -rf "$TMP/box-fork/.git" "$TMP/box-fork/.github" "$TMP/box-fork/dist" "$TMP/box-fork/clients"
+if ! diff -r -q "$TMP/box-fork" libcore/sing-box > "$TMP/box.diff"; then
+  fail "libcore/sing-box diverges from sing-box-aero@$BOX_FORK_SHA (resync the vendored tree):\n$(cat "$TMP/box.diff")"
 fi
 
 #### f. AGENTS.md 声明的 Gradle 版本 vs gradle-wrapper.properties

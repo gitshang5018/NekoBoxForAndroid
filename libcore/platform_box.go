@@ -112,6 +112,10 @@ func (w *boxPlatformInterfaceWrapper) NetworkInterfaces() ([]adapter.NetworkInte
 
 // Android not using
 
+func (w *boxPlatformInterfaceWrapper) UnderAppStore() bool {
+	return false
+}
+
 func (w *boxPlatformInterfaceWrapper) UnderNetworkExtension() bool {
 	return false
 }

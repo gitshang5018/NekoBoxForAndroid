@@ -1,8 +1,11 @@
 # Neko patches on sing-box
 
-This directory is a vendored copy of upstream
-[SagerNet/sing-box](https://github.com/SagerNet/sing-box) **v1.14.8** plus the
-NekoBox patch set (`1.14.8-neko-1`). The patches originate from
+This directory is a fork of upstream
+[SagerNet/sing-box](https://github.com/SagerNet/sing-box) **v1.14.13**
+(`e154af2`) plus the NekoBox patch set (`1.14.13-neko-1`), shared by AeroWrt
+(router) and NekoBox (Android); see [FORK.md](FORK.md). It was vendored in
+NekoBox at v1.14.8 (`1.14.8-neko-1`) before the 1.14.13 port recorded at the
+end of this file. The patches originate from
 `MatsuriDayo/sing-box` (`aed32ee3066cdbc7d471e3e0415c5134088962df`,
 `1.12.19-neko-1`); upstream NekoBox is unmaintained, so this fork maintains and
 rebases the patches itself. When rebasing onto a newer upstream sing-box
@@ -577,3 +580,78 @@ libcore 新增的私有 AnyTLS 兼容出站要求 `github.com/metacubex/utls v1.
 本次不改 sing-box 协议源码，不改变既有节点选核；私有注册在 libcore/box_include.go。
 上游差异包含可选 JLS 代码及 CPU 探测修复；既有调用未设置 JLS，指纹模板文件无变化。
 重新生成 `sing-box-v1.14.4-neko-2.diff`，并复核共享 TLS、trial、golden 与补丁 race 测试。
+
+
+## 1.14.8 → 1.14.13 port (2027-01-01, shared fork baseline)
+
+The `sing-box-v1.14.8-neko-1.diff` artifact was applied to a clean v1.14.13
+clone (`e154af2`) with `patch -p1 -N --batch`. One source hunk was rejected:
+`route/network.go` (the `NoDefaultInterface` guard, table above). Upstream
+had factored default-interface reads into `currentDefaultInterface()` and
+added a second `defaultInterface == nil` → `NetworkPause` + `missing default
+interface` site in PostStart (with `initialInterface` /
+`networkResetPending` bookkeeping), besides the one in
+`dispatchInterfaceUpdateLocked`. The guard is now a `noDefaultInterface()`
+helper applied at both sites with the original semantics: only outside
+bind-interface mode, and only when the monitor implements
+`NoDefaultInterface() bool` returning true, is the pause and the error line
+skipped; a missing bound interface still pauses and logs. On the PostStart
+skip `initialInterface` stays nil and `networkResetPending` stays false, so
+the Started stage dispatches nothing for it. Pinned in this tree by
+`route/network_neko_test.go` (both sites plus the bind-interface control;
+mutation check: guard forced false fails both tests). libcore's
+`TestBoxInstanceStartDoesNotReportMissingDefaultInterface` still pins the
+end-to-end start in the NekoBox repo.
+
+`box.go` and `dns/router.go` applied with offsets only;
+`transport/wireguard/endpoint.go` took three hunks with fuzz 2, each read by
+hand. Upstream renamed `Endpoint.Start(false)` to `Start()`; the two fork
+tests calling it followed. `constant/version.go` is `1.14.13-neko-1`
+(provisional: XHTTP / tsubasa patches land on this baseline before the final
+version is set, see FORK.md). The patched `go.mod` / `go.sum` hunks partly
+failed (2/4 and 5/8) and were discarded; the divergence was re-derived on
+upstream's files per the go.mod section: `go` directive `1.26.12`, 70 module
+versions raised to latest, `github.com/kamstrup/intmap` and
+`github.com/pion/transport/v5` added, `github.com/google/gopacket`,
+`github.com/pion/transport/v4` and `golang.org/x/tools` dropped by tidy,
+every `github.com/sagernet/*` module left at upstream v1.14.13's pin.
+`github.com/anthropics/anthropic-sdk-go` is no longer required by upstream
+at all, so that exception is moot. Security floors are exceeded:
+`golang.org/x/net` v0.65.0, `golang.org/x/crypto` v0.62.0,
+`github.com/andybalholm/brotli` v1.3.0, `github.com/klauspost/compress`
+v1.21.0. The replayable-artifact workflow above belongs to the NekoBox
+vendored tree; this fork carries the patches as commits instead, and
+libcore's `check_versions` alignment happens at NekoBox integration time.
+
+Re-checked on 1.14.13 (source; premises of the accepted-upstream entries
+above still hold, behavior changes noted):
+
+- Doze and WireGuard: `transport/wireguard/endpoint.go` `onPauseUpdated`
+  still reacts only to `EventNetworkPause` / `EventNetworkWake`, never to
+  device pause. wireguard-go moved to
+  `v0.0.8-0.20261230030348-fe59096fca7c` (upstream pin). Conclusion stands.
+- Network pause and the interface monitor stub: upstream added the PostStart
+  pause site described above, so without the guard the stub would now pause
+  and log at PostStart even before any dispatch; both sites are guarded.
+  libcore's `noNetworkPauseManager` remains as the second line of defence.
+- Idle connections: `Box.CloseIdleConnections` and `route/reference.go`
+  still exist; inside this tree only `experimental/libbox/command_server.go`
+  calls it. libcore still does not, so doze closes nothing in the app.
+- REALITY client: `common/tls/reality_client.go` still writes session-id
+  version bytes 1, 8, 2, and the failure text is still
+  `reality verification failed` (`errRealityVerificationFailed` in
+  `common/tls/client.go`). The libcore canary's premises hold; it re-runs at
+  integration time.
+- SOCKS5 UDP ASSOCIATE: sing `58e6c43ce4bb` `protocol/socks/handshake.go`
+  still rewrites a private destination to the opposite-family loopback, so
+  the fork's unspecified-source `associate` is still needed and unchanged.
+- WireGuard `ClientBind` reopen / Cookie race: `client_bind.go` is
+  byte-identical to the 1.14.8-neko-1 file (Open/connect share
+  `connAccess`); wireguard-go still sends handshake cookies from
+  `device/receive.go` outside the bind-update wait. Patch and race test
+  carry over as they were.
+- ECH options: outbound ECH still takes only `config` / `config_path` /
+  `query_server_name`; the legacy `pq_signature_schemes_enabled` /
+  `dynamic_record_sizing_disabled` fields remain in the option structs but
+  setting either is an error (`common/tls/ech.go`, "removed in sing-box
+  1.13.0"). The neko set carries no ECH mapping patch to drop or re-apply.

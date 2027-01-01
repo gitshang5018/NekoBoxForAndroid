@@ -1126,11 +1126,7 @@ func (s *StartedService) GetDeprecatedWarnings(ctx context.Context, empty *empty
 	}
 	boxService := s.instance
 	s.serviceAccess.RUnlock()
-	manager, isCollecting := service.FromContext[deprecated.Manager](boxService.ctx).(*deprecatedManager)
-	if !isCollecting {
-		return &DeprecatedWarnings{}, nil
-	}
-	notes := manager.Get()
+	notes := deprecated.Take(boxService.ctx)
 	selectedLocale := locale.FromContext(ctx)
 	return &DeprecatedWarnings{
 		Warnings: common.Map(notes, func(it deprecated.Note) *DeprecatedWarning {
@@ -1182,17 +1178,6 @@ func (s *StartedService) SubscribeOutbounds(_ *emptypb.Empty, server grpc.Server
 					Type: ob.Type(),
 				}
 				if history := historyStorage.LoadURLTestHistory(group.RealTag(ob, N.NetworkTCP)); history != nil {
-					item.UrlTestTime = history.Time.Unix()
-					item.UrlTestDelay = int32(history.Delay)
-				}
-				list.Outbounds = append(list.Outbounds, item)
-			}
-			for _, ep := range boxService.endpointManager.Endpoints() {
-				item := &GroupItem{
-					Tag:  ep.Tag(),
-					Type: ep.Type(),
-				}
-				if history := historyStorage.LoadURLTestHistory(group.RealTag(ep, N.NetworkTCP)); history != nil {
 					item.UrlTestTime = history.Time.Unix()
 					item.UrlTestDelay = int32(history.Delay)
 				}
@@ -1259,9 +1244,13 @@ func resolveOutbound(instance *Instance, tag string) (adapter.Outbound, error) {
 }
 
 func resolveTailscaleEndpoint(instance *Instance, tag string) (adapter.Endpoint, error) {
-	endpointManager := service.FromContext[adapter.EndpointManager](instance.ctx)
-	endpoint, loaded := endpointManager.Get(tag)
+	outboundManager := service.FromContext[adapter.OutboundManager](instance.ctx)
+	outbound, loaded := outboundManager.Outbound(tag)
 	if !loaded {
+		return nil, status.Error(codes.NotFound, "endpoint not found: "+tag)
+	}
+	endpoint, isEndpoint := outbound.(adapter.Endpoint)
+	if !isEndpoint {
 		return nil, status.Error(codes.NotFound, "endpoint not found: "+tag)
 	}
 	if endpoint.Type() != C.TypeTailscale {
@@ -1326,9 +1315,13 @@ func NewSTUNTestResult(result *stun.Result) *STUNTestProgress {
 
 func resolveEndpoint[T adapter.Endpoint](instance *Instance, tag string, endpointType string, endpointName string) (T, error) {
 	var zero T
-	endpointManager := service.FromContext[adapter.EndpointManager](instance.ctx)
-	endpoint, loaded := endpointManager.Get(tag)
+	outboundManager := service.FromContext[adapter.OutboundManager](instance.ctx)
+	outbound, loaded := outboundManager.Outbound(tag)
 	if !loaded {
+		return zero, status.Error(codes.NotFound, "endpoint not found: "+tag)
+	}
+	endpoint, isEndpoint := outbound.(adapter.Endpoint)
+	if !isEndpoint {
 		return zero, status.Error(codes.NotFound, "endpoint not found: "+tag)
 	}
 	if endpoint.Type() != endpointType {
@@ -1346,9 +1339,9 @@ func subscribeEndpointStatus[T endpointStatusProvider](ctx context.Context, star
 	return startedService.followInstance(ctx, func(runCtx context.Context, instance *Instance) error {
 		var endpoints []T
 		if instance != nil {
-			for _, endpoint := range instance.endpointManager.Endpoints() {
-				if endpoint.Type() == endpointType {
-					endpoints = append(endpoints, endpoint.(T))
+			for _, outbound := range instance.outboundManager.Outbounds() {
+				if _, isEndpoint := outbound.(adapter.Endpoint); isEndpoint && outbound.Type() == endpointType {
+					endpoints = append(endpoints, outbound.(T))
 				}
 			}
 		}
@@ -1584,16 +1577,16 @@ func (s *StartedService) SubscribeTailscaleStatus(
 		}
 		var endpoints []tailscaleEndpoint
 		if instance != nil {
-			for _, endpoint := range instance.endpointManager.Endpoints() {
-				if endpoint.Type() != C.TypeTailscale {
+			for _, outbound := range instance.outboundManager.Outbounds() {
+				if outbound.Type() != C.TypeTailscale {
 					continue
 				}
-				provider, loaded := endpoint.(adapter.TailscaleEndpoint)
+				provider, loaded := outbound.(adapter.TailscaleEndpoint)
 				if !loaded {
 					continue
 				}
 				endpoints = append(endpoints, tailscaleEndpoint{
-					tag:      endpoint.Tag(),
+					tag:      outbound.Tag(),
 					provider: provider,
 				})
 			}

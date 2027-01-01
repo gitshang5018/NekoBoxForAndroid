@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.fmt.tsubasa
 
-import io.nekohasekai.sagernet.fmt.ExternalDialTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -68,46 +67,32 @@ class TsubasaParseTest {
     }
 
     @Test
-    fun `映射配置拨本机且去掉 also ports`() {
+    fun `原生 outbound 全字段`() {
         val bean = parseTsubasa(
-            "tsubasa://fake-password@192.0.2.1:15300?obfs=tls&also=192.0.2.2&ports=443,8443#Main"
+            "tsubasa://fake-password@192.0.2.1:15300?transport=faketcp-auto&obfs=tls" +
+                "&ip=10.9.0.0%2F24&also=192.0.2.2&ports=443,8443#Main"
         )
-        val config = bean.buildTsubasaConfig(10808, ExternalDialTarget.Mapped(23456))
-        assertTrue(config.contains("server = \"127.0.0.1:23456\""))
-        assertTrue(config.contains("socks-listen = \"127.0.0.1:10808\""))
-        assertFalse(config.contains("also"))
-        assertFalse(config.contains("server-ports"))
-        assertFalse(config.contains("192.0.2.1"))
-        // 密码不进配置文件，经 TSUBASA_PASSWORD 环境变量传
-        assertFalse(config.contains("fake-password"))
-    }
-
-    // 真机不通的组合（1.10.3 故障）：faketcp-auto + obfs=tls + ip 网段。
-    // socks 模式只认 legacy 配置，nodes 链接列表会被核心拒绝启动；
-    // faketcp-auto 必须降 udp，tun-addr 不能写网段本身。
-    @Test
-    fun `faketcp-auto obfs tls ip网段 生成legacy配置`() {
-        val bean = parseTsubasa(
-            "tsubasa://fake-password@192.0.2.1:15300" +
-                "?transport=faketcp-auto&obfs=tls&ip=10.9.0.0%2F24#HK"
-        )
-        val config = bean.buildTsubasaConfig(10808, ExternalDialTarget.Mapped(23456))
-        assertFalse(config.contains("nodes"))
-        assertFalse(config.contains("faketcp"))
-        assertTrue(config.contains("transport = \"udp\""))
-        assertTrue(config.contains("server = \"127.0.0.1:23456\""))
-        assertTrue(config.contains("[obfs]\nenabled = true"))
-        assertFalse(config.contains("tun-addr = \"10.9.0.0/24\""))
-        val tun = Regex("tun-addr = \"(10\\.9\\.0\\.(\\d+))/24\"").find(config)
-        assertTrue(tun != null && tun.groupValues[2].toInt() in 64..253)
-        assertFalse(config.contains("fake-password"))
+        val ob = buildSingBoxOutboundTsubasaBean(bean)
+        assertEquals("tsubasa", ob.type)
+        assertEquals("192.0.2.1", ob.server)
+        assertEquals(15300, ob.server_port)
+        assertEquals("faketcp-auto", ob.transport)
+        assertEquals("tls", ob.obfs)
+        assertEquals("10.9.0.0/24", ob.ip)
+        assertEquals(listOf("192.0.2.2"), ob.also)
+        assertEquals(listOf(443, 8443), ob.ports)
     }
 
     @Test
-    fun `faketcp 配置生成明确报错`() {
-        val bean = parseTsubasa("tsubasa://fake@192.0.2.1:15300?transport=faketcp")
-        assertThrows(IllegalArgumentException::class.java) {
-            bean.buildTsubasaConfig(10808, ExternalDialTarget.Mapped(23456))
-        }
+    fun `原生 outbound via hello look`() {
+        val bean = parseTsubasa(
+            "tsubasa://fake@192.0.2.1:15300?transport=faketcp-auto&look=quic" +
+                "&sni=www.example.org&hello=browser&via=fake-via#Main"
+        )
+        val ob = buildSingBoxOutboundTsubasaBean(bean)
+        assertEquals("quic", ob.look)
+        assertEquals("www.example.org", ob.sni)
+        assertEquals("browser", ob.hello)
+        assertEquals("fake-via", ob.via)
     }
 }

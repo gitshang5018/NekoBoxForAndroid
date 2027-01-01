@@ -84,7 +84,7 @@ func TestNekoEndpointWithoutListenPortSkipsBatchBuffers(t *testing.T) {
 		endpoint.tunDevice = fakeTun
 		endpoint.returnDevice = &returnDeviceWrapper{Device: fakeTun}
 		t.Cleanup(func() { endpoint.Close() })
-		if err := endpoint.Start(false); err != nil {
+		if err := endpoint.Start(); err != nil {
 			t.Fatalf("Start: %v", err)
 		}
 		endpoints = append(endpoints, endpoint)

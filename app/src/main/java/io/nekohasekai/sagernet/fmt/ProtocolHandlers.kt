@@ -33,7 +33,7 @@ import io.nekohasekai.sagernet.fmt.internal.ChainBean
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
 import io.nekohasekai.sagernet.fmt.mieru.buildMieruConfig
 import io.nekohasekai.sagernet.fmt.tsubasa.TsubasaBean
-import io.nekohasekai.sagernet.fmt.tsubasa.buildTsubasaConfig
+import io.nekohasekai.sagernet.fmt.tsubasa.buildSingBoxOutboundTsubasaBean
 import io.nekohasekai.sagernet.fmt.tsubasa.toUri
 import io.nekohasekai.sagernet.fmt.naive.NaiveBean
 import io.nekohasekai.sagernet.fmt.naive.buildNaiveConfig
@@ -188,7 +188,8 @@ fun ProxyEntity.needExternal(decision: CoreDecision): Boolean =
     when (decision) {
         is CoreDecision.Selected -> decision.core != DialCore.SING_BOX
         CoreDecision.Fixed -> when (type) {
-            TYPE_TROJAN_GO, TYPE_MIERU, TYPE_TSUBASA, TYPE_NAIVE, TYPE_NEKO -> true
+            // tsubasa 由 fork 内核原生承载，不再是外核
+            TYPE_TROJAN_GO, TYPE_MIERU, TYPE_NAIVE, TYPE_NEKO -> true
             TYPE_HYSTERIA -> !hysteriaBean!!.canUseSingBox()
             else -> false
         }
@@ -364,6 +365,9 @@ fun buildSingBoxOutbound(bean: AbstractBean, globalAllowInsecure: Boolean): Sing
 
     is AnyTLSBean ->
         buildSingBoxOutboundAnyTLSBean(bean, globalAllowInsecure)
+
+    is TsubasaBean ->
+        buildSingBoxOutboundTsubasaBean(bean)
 
     else -> throw IllegalStateException("can't reach")
 }
@@ -655,23 +659,6 @@ fun externalCore(bean: AbstractBean): ExternalCore? = when (bean) {
                     "MIERU_CONFIG_JSON_FILE" to configFile.absolutePath,
                     "MIERU_PROTECT_PATH" to "protect_path",
                 ),
-            )
-        },
-    )
-
-    // yamabiko 核心（AFK-in-RL/tsubasa 客户端，PolyForm Noncommercial 非商用）内置 sidecar：
-    // 每节点一个进程，socks-listen 入站，sing-box 经映射入站转发服务器流量防回环。
-    // socks 模式只认 legacy 配置（nodes 链接列表会被核心拒绝），密码经环境变量传
-    is TsubasaBean -> ExternalCore.PerHop(
-        "tsubasa-plugin",
-        config = { hop, _, _ -> bean.buildTsubasaConfig(hop.localPort, hop.target) },
-        launch = { pluginPath, config, writeCacheFile, _ ->
-            val configFile = writeCacheFile("tsubasa", "toml", config)
-            // -v：握手失败/重试原因只在 verbose 下输出，进程没起来时靠它定位
-            //（输出进 GuardedProcessPool 的尾巴缓冲，日志页按档位显示）
-            ExternalCoreLaunch(
-                listOf(pluginPath, "-v", "-config", configFile.absolutePath),
-                mapOf("TSUBASA_PASSWORD" to bean.password),
             )
         },
     )

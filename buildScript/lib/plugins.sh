@@ -1,16 +1,15 @@
 #!/bin/bash
 
-# 内置外核：上游发布的 Xray 下载到 app/executableSo/<abi>/libxray.so，
-# yamabiko（tsubasa 客户端核心，AFK-in-RL，PolyForm Noncommercial 非商用）
-# 从官方仓库钉住 tag 交叉编译为 libtsubasa.so（gitignored，经 jniLibs 打包）。
-# 版本固定；升级时同时更新版本与哈希。任一失败都让构建红，不出缺核包。
+# 内置外核：上游发布的 Xray 下载到 app/executableSo/<abi>/libxray.so
+# （gitignored，经 jniLibs 打包）。xhttp/tsubasa 已由 fork 内核原生承载，
+# 不再打包 yamabiko sidecar；Xray 只留给 mldsa65Verify/证书 pin/Mux.Cool
+# 等 sing-box 承载不了的节点。版本固定；升级时同时更新版本与哈希。
 
 set -eo pipefail
 
 source buildScript/init/verify_sha256.sh
 
 XRAY_VERSION="v26.11.9"
-YAMABIKO_VERSION="v314.03"
 
 # 解包后原始二进制的 sha256，同时用于核对包内 Xray。与版本一起更新，防止同一 tag 下的发布资产被替换。
 XRAY_SHA256_arm64_v8a=dbfe83c136ebb58635f5ad4e21d1df077473aa6fc4bfa1b7ee193516d0af8255
@@ -19,7 +18,7 @@ XRAY_SHA256_x86_64=63ba44d391e1bfd4061fad9584ed171671b5928b91128001bf4921e8cb9b4
 ABIS="arm64-v8a x86_64"
 DIR=app/executableSo
 STAMP="$DIR/.versions"
-WANT="xray=$XRAY_VERSION yamabiko=$YAMABIKO_VERSION"
+WANT="xray=$XRAY_VERSION"
 
 is_elf() {
   [ "$(head -c 4 "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]
@@ -37,8 +36,7 @@ check_pinned() {
 if [ "$(cat "$STAMP" 2>/dev/null)" = "$WANT" ] \
   && is_elf "$DIR/arm64-v8a/libxray.so" && is_elf "$DIR/x86_64/libxray.so" \
   && check_pinned "$DIR/arm64-v8a/libxray.so" arm64-v8a \
-  && check_pinned "$DIR/x86_64/libxray.so" x86_64 \
-  && is_elf "$DIR/arm64-v8a/libtsubasa.so" && is_elf "$DIR/x86_64/libtsubasa.so"; then
+  && check_pinned "$DIR/x86_64/libxray.so" x86_64; then
   echo ">> plugin core up to date ($WANT)"
   exit 0
 fi
@@ -74,36 +72,7 @@ for abi in $ABIS; do
   rm -f "$zip"
 done
 
-# yamabiko 核心：官方仓库钉住 tag，源码交叉编译（不塞第三方二进制）。
-# go.mod 要求 Go 1.27.5，工具链不够新时 go build 自己会报错，不静默降级。
-command -v go >/dev/null || { echo "go toolchain missing, cannot build yamabiko core"; exit 1; }
-git clone --depth 1 --branch "$YAMABIKO_VERSION" https://github.com/AFK-in-RL/yamabiko "$TMP/yamabiko"
-grep -q "github.com/AFK-in-RL/tsubasa" "$TMP/yamabiko/go.mod" || { echo "yamabiko go.mod does not reference tsubasa"; exit 1; }
-for abi in $ABIS; do
-  # 两个 ABI 都 cgo 外部链接、用 NDK clang，与 libxray.so 和官方 Android 包
-  # （gomobile cgo）一致。arm64 曾用 CGO_ENABLED=0，真机上 sidecar 没起来
-  # （连接被拒绝、无日志），排除纯静态 Go 运行时在 Android 上的嫌疑
-  if [ "$abi" = x86_64 ]; then
-    goarch=amd64
-    triple=x86_64-linux-android24
-  else
-    goarch=arm64
-    triple=aarch64-linux-android24
-  fi
-  cc=$(ls "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/$triple-clang 2>/dev/null | sort -V | tail -1)
-  [ -n "$cc" ] && [ -x "$cc" ] || { echo "NDK $triple clang not found under ANDROID_HOME"; exit 1; }
-  (cd "$TMP/yamabiko" && CGO_ENABLED=1 CC="$cc" GOOS=android GOARCH=$goarch \
-    go build -trimpath -ldflags "-s -w" -o "$TMP/next/$abi/libtsubasa.so" ./cmd/yamabiko)
-  is_elf "$TMP/next/$abi/libtsubasa.so" || { echo "libtsubasa.so ($abi) is not an ELF binary"; exit 1; }
-  # ELF 属性校验：Android 解释器 + 动态链接 libc，缺一真机 exec 就起不来
-  readelf -lW "$TMP/next/$abi/libtsubasa.so" | grep -q '/system/bin/linker' \
-    || { echo "libtsubasa.so ($abi) has no Android interpreter"; exit 1; }
-  readelf -dW "$TMP/next/$abi/libtsubasa.so" | grep -q 'NEEDED.*libc\.so' \
-    || { echo "libtsubasa.so ($abi) is not dynamically linked to libc"; exit 1; }
-done
-rm -rf "$TMP/yamabiko"
-
 echo "$WANT" > "$TMP/next/.versions"
 cd "$ROOT"
 bash buildScript/lib/replace-assets.sh "$TMP/next" "$DIR"
-echo ">> plugin core installed to $DIR (xray $XRAY_VERSION, yamabiko $YAMABIKO_VERSION)"
+echo ">> plugin core installed to $DIR (xray $XRAY_VERSION)"

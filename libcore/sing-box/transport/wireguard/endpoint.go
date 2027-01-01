@@ -135,13 +135,7 @@ func NewEndpoint(options EndpointOptions) (*Endpoint, error) {
 	}, nil
 }
 
-func (e *Endpoint) Start(postStart bool) error {
-	hasDomainPeer := common.Any(e.peers, func(peer peerConfig) bool {
-		return peer.destination.IsDomain()
-	})
-	if postStart != hasDomainPeer {
-		return nil
-	}
+func (e *Endpoint) Start() error {
 	var bind conn.Bind
 	udpListener, isUDPListener := stdNetBindListener(e.options.Dialer, e.options.ListenPort)
 	if isUDPListener {
@@ -256,12 +250,28 @@ func (e *Endpoint) Start(postStart bool) error {
 		// IpcSet 自己的报错只说哪个字段失败，不回显密钥
 		return E.Cause(err, "setup wireguard")
 	}
+	e.allowedIPs = wgDevice.AllowedIPs()
+	e.stateAccess.Lock()
 	e.device = wgDevice
 	e.pause = service.FromContext[pause.Manager](e.options.Context)
 	if e.pause != nil {
 		e.pauseCallback = e.pause.RegisterCallback(e.onPauseUpdated)
 	}
-	e.allowedIPs = wgDevice.AllowedIPs()
+	if e.pause == nil || !e.pause.IsNetworkPaused() {
+		err = wgDevice.Up()
+	}
+	if err != nil {
+		pauseCallback := e.pauseCallback
+		e.pauseCallback = nil
+		e.device = nil
+		e.stateAccess.Unlock()
+		if pauseCallback != nil {
+			e.pause.UnregisterCallback(pauseCallback)
+		}
+		wgDevice.Close()
+		return err
+	}
+	e.stateAccess.Unlock()
 	return nil
 }
 
@@ -318,7 +328,9 @@ func (e *Endpoint) Lookup(address netip.Addr) *device.Peer {
 }
 
 func (e *Endpoint) BindUpdate() error {
-	if e.device == nil {
+	e.stateAccess.Lock()
+	defer e.stateAccess.Unlock()
+	if e.device == nil || e.pause != nil && e.pause.IsNetworkPaused() {
 		return nil
 	}
 	return e.device.BindUpdate()
@@ -327,17 +339,17 @@ func (e *Endpoint) BindUpdate() error {
 func (e *Endpoint) onPauseUpdated(event int) {
 	switch event {
 	case pause.EventNetworkPause, pause.EventNetworkWake:
-		go e.updateNetworkPause()
+		go e.updateNetworkPause(event == pause.EventNetworkPause)
 	}
 }
 
-func (e *Endpoint) updateNetworkPause() {
+func (e *Endpoint) updateNetworkPause(paused bool) {
 	e.stateAccess.Lock()
 	defer e.stateAccess.Unlock()
-	if e.device == nil {
+	if e.device == nil || paused != e.pause.IsNetworkPaused() {
 		return
 	}
-	if e.pause.IsNetworkPaused() {
+	if paused {
 		e.device.Down()
 	} else {
 		e.device.Up()

@@ -73,10 +73,11 @@ val CAPABILITY_TABLE: Map<Requirement, Map<DialCore, CapabilityCell>> = linkedMa
     ),
     Requirement.TRANSPORT_GRPC to row(supported(SB, "lite 实现，路径固定为 /<service_name>/Tun"), supported(XR)),
     Requirement.TRANSPORT_HTTPUPGRADE to row(supported(SB), supported(XR)),
-    // K2：Xray 的 xhttp（旧名 splithttp）；vendored sing-box 没有这个传输（libcore/sing-box 的 option/v2ray_transport.go 与
-    // transport/v2ray 都没有 xhttp / splithttp）。host / path / mode / extra 在 StandardV2RayBean；与 Vision、Mux.Cool 的冲突见组合规则
+    // K2：Xray 的 xhttp（旧名 splithttp）；fork 内核（sing-box-aero）已原生移植 XHTTP 客户端传输
+    // （transport/v2rayxhttp，host / path / mode / extra 全字段）。host / path / mode / extra 在
+    // StandardV2RayBean；与 Vision、Mux.Cool 的冲突见组合规则
     Requirement.TRANSPORT_XHTTP to row(
-        unsupported(SB, CoreConflict.SING_BOX_TRANSPORT_XHTTP),
+        supported(SB, "fork 内核原生 xhttp 传输（host / path / mode / extra）；REALITY 可用"),
         supported(XR, "xhttpSettings（host / path / mode / extra）；REALITY 可用"),
     ),
     // 参数已丢失的残缺节点：不拿它匹配核心，两个核心都报同一条与核心无关的冲突（要求重新导入）
@@ -220,6 +221,11 @@ val COMBINATION_RULES: List<CombinationRule> = listOf(
         DialCore.XRAY, CoreConflict.XRAY_XHTTP_VISION, verifiedAt(DialCore.XRAY),
         "xhttp + Vision 流控（xtls-rprx-vision、xtls-rprx-vision-udp443）",
     ) { it.transport == CoreTransport.XHTTP && it.vlessFlow?.startsWith(StandardV2RayBean.FLOW_VISION) == true },
+    // fork 内核 xhttp 同理：Vision 要 TLS 连接本身，xhttp 给的是 HTTP 请求流
+    CombinationRule(
+        DialCore.SING_BOX, CoreConflict.SING_BOX_VISION_TRANSPORT, verifiedAt(DialCore.SING_BOX),
+        "xhttp + Vision 流控",
+    ) { it.transport == CoreTransport.XHTTP && it.vlessFlow == StandardV2RayBean.FLOW_VISION },
     // K2：XHTTP 自带多路复用（xmux），Xray 的文档与新版服务端不接受 Mux.Cool 与 XHTTP 同开（只接受纯 XUDP）。
     // 仅用 XUDP 包编码（packetEncoding = 2）不算 Mux.Cool：生成器写的是 xudpConcurrency，TCP 不复用。
     // Vision 流控下 mux 本来就不生效（CoreRequirements 的 mux 为 null），不会和上一条重复报

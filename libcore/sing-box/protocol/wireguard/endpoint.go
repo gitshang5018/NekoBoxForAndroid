@@ -139,10 +139,8 @@ func (w *Endpoint) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 	switch stage {
 	case adapter.StartStateInitialize:
 		scope.Add(w.endpoint.Close)
-	case adapter.StartStateStart:
-		return w.endpoint.Start(false)
 	case adapter.StartStatePostStart:
-		err := w.endpoint.Start(true)
+		err := w.endpoint.Start()
 		if err != nil {
 			return err
 		}
@@ -206,7 +204,7 @@ func (w *Endpoint) JudgeFlow(network uint8, source netip.AddrPort, destination n
 			return tun.FlowVerdict{Action: tun.ActionAccept}
 		}
 	}
-	return adapter.JudgeFlow(w.router, w.Tag(), w.Type(), network, source, destination, firstPacket)
+	return adapter.JudgeFlow(w.router, adapter.InboundContext{Inbound: w.Tag(), InboundType: w.Type()}, network, source, destination, firstPacket)
 }
 
 func (w *Endpoint) NewDNSPacket(payload []byte, source M.Socksaddr, destination M.Socksaddr, writer N.PacketWriter) {

@@ -22,10 +22,12 @@ fun candidateCores(protocol: CoreProtocol): List<DialCore> = when (protocol) {
 }
 
 // 自动选核的偏好顺序：REALITY 或 mldsa65Verify 生效时 Xray 优先（sing-box 一侧的限制见
-// libcore/sing-box/NEKO.md）；其余 sing-box 优先。AnyTLS 只有 sing-box 一个候选。
+// libcore/sing-box/NEKO.md）；xhttp 传输例外，fork 内核原生承载、sing-box 优先，不再起 xray
+// sidecar；其余 sing-box 优先。AnyTLS 只有 sing-box 一个候选。
 fun preferenceOrder(requirements: CoreRequirements): List<DialCore> {
     val candidates = candidateCores(requirements.protocol)
     val first = when {
+        requirements.transport == CoreTransport.XHTTP -> DialCore.SING_BOX
         requirements.tls == TlsMode.REALITY || requirements.mldsa65Verify -> DialCore.XRAY
         else -> DialCore.SING_BOX
     }

@@ -154,7 +154,7 @@ func TestNekoStartErrorHidesKeys(t *testing.T) {
 			endpoint.returnDevice = &returnDeviceWrapper{Device: fakeTun}
 			t.Cleanup(func() { endpoint.Close() })
 
-			err = endpoint.Start(false)
+			err = endpoint.Start()
 			if err == nil {
 				t.Fatal("Start 应当因密钥长度不对而失败")
 			}

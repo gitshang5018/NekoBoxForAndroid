@@ -99,7 +99,7 @@ func NewService(ctx context.Context, logger log.ContextLogger, tag string, optio
 	var stunListener *listener.Listener
 	if options.STUN != nil && options.STUN.Enabled {
 		if options.STUN.Listen == nil {
-			options.STUN.Listen = (*badoption.Addr)(common.Ptr(netip.IPv6Unspecified()))
+			options.STUN.Listen = (*badoption.Addr)(new(netip.IPv6Unspecified()))
 		}
 		if options.STUN.ListenPort == 0 {
 			options.STUN.ListenPort = 3478
@@ -234,13 +234,13 @@ func (d *Service) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 	case adapter.StartStatePostStart:
 		if len(d.verifyClientEndpoint) > 0 {
 			var endpoints []*local.Client
-			endpointManager := service.FromContext[adapter.EndpointManager](d.ctx)
+			outboundManager := service.FromContext[adapter.OutboundManager](d.ctx)
 			for _, endpointTag := range d.verifyClientEndpoint {
-				endpoint, loaded := endpointManager.Get(endpointTag)
+				outbound, loaded := outboundManager.Outbound(endpointTag)
 				if !loaded {
 					return E.New("verify_client_endpoint: endpoint not found: ", endpointTag)
 				}
-				tsEndpoint, isTailscale := endpoint.(*boxScale.Endpoint)
+				tsEndpoint, isTailscale := outbound.(*boxScale.Endpoint)
 				if !isTailscale {
 					return E.New("verify_client_endpoint: endpoint is not Tailscale: ", endpointTag)
 				}

@@ -76,9 +76,6 @@ release:
 	ghr --replace --draft --prerelease -p 5 "v${VERSION}" dist/release
 	rm -r dist/release
 
-release_repo:
-	go run ./cmd/internal/build goreleaser release -f .goreleaser.fury.yaml --clean
-
 release_install:
 	go install -v github.com/tcnksm/ghr@latest
 
@@ -236,9 +233,6 @@ submit_app_store:
 	go run -v ./cmd/internal/app_store_connect submit_app_store $(filter-out $@,$(MAKECMDGOALS))
 
 release_app_store: release_ios release_tvos submit_app_store
-
-publish_app_store:
-	go run -v ./cmd/internal/app_store_connect publish_app_store $(filter-out $@,$(MAKECMDGOALS))
 
 test:
 	@go test -v ./... && \

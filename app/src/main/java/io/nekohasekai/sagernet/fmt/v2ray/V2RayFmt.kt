@@ -752,8 +752,80 @@ fun buildSingBoxOutboundStreamSettings(bean: StandardV2RayBean): V2RayTransportO
             }
         }
 
-        // vendored sing-box 没有 XHTTP。选核阶段已经把它记成冲突挡在前面，这里是最后一道防线，不退成 TCP
-        "xhttp" -> throw UnsupportedTransportException(bean.type)
+        // fork 内核原生 XHTTP 传输：host/path/mode/ALPN 原样透传（CDN 节点
+        // ALPN h2,http/1.1 + mode auto 是唯一能通的组合，不改）；extra 的
+        // camelCase 键按白名单对象映射到 fork 的 snake_case 字段
+        "xhttp" -> {
+            val params = canonicalXhttpParams(bean.xhttpMode, bean.xhttpExtra)
+            V2RayTransportOptions_XHTTPOptions().apply {
+                type = "xhttp"
+                if (bean.host.isNotBlank()) host = bean.host
+                if (bean.path.isNotBlank()) path = bean.path
+                mode = params.mode
+                params.extra?.let { extra ->
+                    fun text(key: String): String? =
+                        extra.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+                    fun bool(key: String): Boolean? =
+                        extra.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+                    fun int(key: String): Int? =
+                        extra.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+                    // RANGE 字段：数字或 "min-max" 字符串或 [min,max] 数组，原样交给 Gson 序列化
+                    fun range(key: String): Any? = extra.get(key)?.let { el ->
+                        when {
+                            el.isJsonPrimitive && el.asJsonPrimitive.isNumber -> el.asLong
+                            el.isJsonPrimitive && el.asJsonPrimitive.isString -> el.asString
+                            el.isJsonArray -> el.asJsonArray.map { it.asLong }
+                            else -> null
+                        }
+                    }
+                    extra.get("headers")?.takeIf { it.isJsonObject }?.asJsonObject?.let { obj ->
+                        headers = obj.entrySet().associate { (k, v) -> k to v.asString }
+                    }
+                    x_padding_bytes = range("xPaddingBytes")
+                    x_padding_obfs_mode = bool("xPaddingObfsMode")
+                    x_padding_key = text("xPaddingKey")
+                    x_padding_header = text("xPaddingHeader")
+                    x_padding_placement = text("xPaddingPlacement")
+                    x_padding_method = text("xPaddingMethod")
+                    uplink_http_method = text("uplinkHTTPMethod")
+                    session_placement = text("sessionIDPlacement")
+                    session_key = text("sessionIDKey")
+                    session_table = text("sessionIDTable")
+                    session_length = range("sessionIDLength")
+                    seq_placement = text("seqPlacement")
+                    seq_key = text("seqKey")
+                    uplink_data_placement = text("uplinkDataPlacement")
+                    uplink_data_key = text("uplinkDataKey")
+                    uplink_chunk_size = range("uplinkChunkSize")
+                    no_grpc_header = bool("noGRPCHeader")
+                    no_sse_header = bool("noSSEHeader")
+                    sc_max_each_post_bytes = range("scMaxEachPostBytes")
+                    sc_min_posts_interval_ms = range("scMinPostsIntervalMs")
+                    sc_max_buffered_posts = int("scMaxBufferedPosts")
+                    sc_stream_up_server_secs = range("scStreamUpServerSecs")
+                    server_max_header_bytes = int("serverMaxHeaderBytes")
+                    extra.get("xmux")?.takeIf { it.isJsonObject }?.asJsonObject?.let { obj ->
+                        fun xRange(key: String): Any? = obj.get(key)?.let { el ->
+                            when {
+                                el.isJsonPrimitive && el.asJsonPrimitive.isNumber -> el.asLong
+                                el.isJsonPrimitive && el.asJsonPrimitive.isString -> el.asString
+                                el.isJsonArray -> el.asJsonArray.map { it.asLong }
+                                else -> null
+                            }
+                        }
+                        xmux = V2RayXHTTPXmuxOptions().apply {
+                            max_concurrency = xRange("maxConcurrency")
+                            max_connections = xRange("maxConnections")
+                            c_max_reuse_times = xRange("cMaxReuseTimes")
+                            h_max_request_times = xRange("hMaxRequestTimes")
+                            h_max_reusable_secs = xRange("hMaxReusableSecs")
+                            h_keep_alive_period = obj.get("hKeepAlivePeriod")
+                                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+                        }
+                    }
+                }
+            }
+        }
 
         else -> error("can't reach")
     }
