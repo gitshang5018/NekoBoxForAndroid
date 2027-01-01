@@ -757,7 +757,7 @@ fun buildSingBoxOutboundStreamSettings(bean: StandardV2RayBean): V2RayTransportO
         // camelCase 键按白名单对象映射到 fork 的 snake_case 字段
         "xhttp" -> {
             val params = canonicalXhttpParams(bean.xhttpMode, bean.xhttpExtra)
-            V2RayTransportOptions_XHTTPOptions().apply {
+            return V2RayTransportOptions_XHTTPOptions().apply {
                 type = "xhttp"
                 if (bean.host.isNotBlank()) host = bean.host
                 if (bean.path.isNotBlank()) path = bean.path
